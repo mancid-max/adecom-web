@@ -4,7 +4,7 @@
 <title>ADECOM</title>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="adecom-build" content="2026-11-30-2">
+<meta name="adecom-build" content="2026-11-30-3">
 <meta name="theme-color" content="#17324D">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -18563,7 +18563,7 @@ async function erpFichaArt(base) {
   <div class="erp-ficha" style="display:flex;gap:16px;padding:14px 16px;flex-wrap:wrap;align-items:flex-start">
     ${img ? `<div style="flex:0 0 160px">${img}</div>` : ''}
     <div style="flex:1 1 300px;min-width:0">
-      <div style="font-size:13px;color:var(--tx2);margin-bottom:2px">${esc2([f0.bota, f0.tiro].filter(Boolean).join(' · ') || 'Artículo del ERP')}</div>
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:2px"><span style="font-size:13px;color:var(--tx2)">${esc2([f0.bota, f0.tiro].filter(Boolean).join(' · ') || 'Artículo del ERP')}</span><button class="erp-fbtn" onclick="erpFichaExcel('${esc2(String(base))}')" title="Baja la ficha a Excel: temporadas, colores, producción, stock por talla y quién lo pidió">Descargar Excel</button></div>
       ${(() => { const telasArt = [...new Set(filas.flatMap(p => [p.tela, ...(p.modelos || []).map(v => v.tela)]).filter(Boolean))];
         const ex = (pvcEx && !Array.isArray(pvcEx) && pvcEx[base]) || null;
         const exDe = pvcEx && !Array.isArray(pvcEx) ? Object.keys(pvcEx).filter(b => pvcEx[b].ex_base === base || pvcEx[b].ex2 === base) : [];
@@ -18571,20 +18571,20 @@ async function erpFichaArt(base) {
           ex ? `Modelo EX: <b>${esc2(ex.ex_base)}</b>${ex.ex_saldo ? ` (saldo ${fmt(ex.ex_saldo)})` : ''}${ex.ex2 ? ` y ${esc2(ex.ex2)}` : ''}` : '',
           exDe.length ? `Es el EX de ${exDe.map(esc2).join(', ')}` : ''].filter(Boolean);
         return partes.length ? `<div style="font-size:12px;color:var(--tx2);margin-bottom:8px">${partes.join(' · ')}</div>` : '<div style="margin-bottom:8px"></div>'; })()}
-      ${filas.length ? `<table class="erp-tabla"><thead><tr><th>Temp.</th><th class="num">Pedido</th><th class="num">Despachado</th><th class="num">Saldo</th><th class="num">Stock</th></tr></thead>
+      ${filas.length ? `<table class="erp-tabla" data-xlf="Temporadas"><thead><tr><th>Temp.</th><th class="num">Pedido</th><th class="num">Despachado</th><th class="num">Saldo</th><th class="num">Stock</th></tr></thead>
       <tbody>${filas.map(p => `<tr><td style="font-weight:600">T${p.temp}</td><td class="num">${fmt(p.total)}</td><td class="num">${fmt(p.desp)}</td><td class="num">${fmt(p.saldo)}</td><td class="num">${fmt(p.stock)}</td></tr>`).join('')}</tbody></table>` : '<div class="td-dim">Sin pedidos en el ERP para este modelo.</div>'}
       ${(() => {   /* 19-11 (Manu: "esta sección de colores no me aparece en celular"): el desglose por color
            que el escritorio muestra al expandir la fila, ahora también en la ficha; tocar un color abre sus tallas */
         const vs = (f0.modelos || []).filter(v => (v.qty || 0) > 0);
         if (!vs.length) return '';
         return `<div style="margin-top:10px"><div class="flbl" style="margin-bottom:4px">Colores · T${esc2(String(f0.temp))}</div>
-        <table class="erp-tabla"><thead><tr><th>Color</th><th>Artículo</th><th class="num">Pedidas</th><th></th></tr></thead>
+        <table class="erp-tabla" data-xlf="Colores"><thead><tr><th>Color</th><th>Artículo</th><th class="num">Pedidas</th><th data-xl-no></th></tr></thead>
         <tbody>${vs.toSorted((x, y) => (y.qty || 0) - (x.qty || 0)).map(v => { const a = `01${f0.temp}${String(base).slice(-2)}${String(v.mod).padStart(2, '0')}`;
           return `<tr style="cursor:pointer" onclick="dcTallas('${a}')" title="Lo pedido por talla y por cliente">
             <td style="font-weight:600">${esc2(String(v.mod))}${v.tela ? `<span class="td-dim" style="font-weight:400;font-size:11px;margin-left:6px">${esc2(v.tela)}</span>` : ''}</td>
             <td style="font-family:'IBM Plex Mono',monospace;font-size:12px">${a}</td>
             <td class="num">${fmt(v.qty || 0)}</td>
-            <td style="color:var(--ac);font-size:11px;font-weight:600;white-space:nowrap">Tallas ›</td></tr>`; }).join('')}</tbody></table></div>`; })()}
+            <td data-xl-no style="color:var(--ac);font-size:11px;font-weight:600;white-space:nowrap">Tallas ›</td></tr>`; }).join('')}</tbody></table></div>`; })()}
       ${(() => { const quien = {};
         for (const p of (peds || [])) {
           let u = 0, dd = 0;
@@ -18610,7 +18610,7 @@ async function erpFichaArt(base) {
       <div style="margin-top:10px"><div class="flbl" style="margin-bottom:4px">Producción</div>
       ${ocsAbiertas.length ? `
         <div style="font-size:12px;color:var(--tx2);margin-bottom:5px">${Object.entries(porEtapa).map(([e, u]) => `<b>${fmt(u)}</b> en ${esc2(e)}`).join(' · ')}</div>
-        <table class="erp-tabla"><thead><tr><th>OC</th><th title="Cuándo se programó la orden (la misma fecha de Trazabilidad)">Fecha</th><th>Artículo</th><th>Etapa</th><th class="num" title="Cuánto lleva en esa etapa: amarillo pasado el estándar de la empresa, rojo al doble (misma regla de Trazabilidad)">Días</th><th class="num">Cortadas</th><th class="num">Por entregar</th></tr></thead>
+        <table class="erp-tabla" data-xlf="Producción"><thead><tr><th>OC</th><th title="Cuándo se programó la orden (la misma fecha de Trazabilidad)">Fecha</th><th>Artículo</th><th>Etapa</th><th class="num" title="Cuánto lleva en esa etapa: amarillo pasado el estándar de la empresa, rojo al doble (misma regla de Trazabilidad)">Días</th><th class="num">Cortadas</th><th class="num">Por entregar</th></tr></thead>
         <tbody>${ocsAbiertas.slice(0, 8).map(o => { const dd2 = diasDe(o.oc, o.art);
           return `<tr><td style="font-family:'IBM Plex Mono',monospace">${esc2(String(o.oc).replace(/^0+/, ''))}</td><td style="white-space:nowrap">${esc2(o.fecha || '—')}</td><td style="font-family:'IBM Plex Mono',monospace;font-size:12px">${esc2(o.art)}</td><td>${esc2(o.etapa || '—')}</td><td class="num">${dd2 ? `<b style="color:var(--${dd2.nivel || 'tx1'})" title="En ${esc2(dd2.etapa)} desde el ${esc2(dd2.desde)} · estándar ${dd2.u} días">${fmt(dd2.dias)} d</b>` : '—'}</td><td class="num">${fmt(o.unidades)}</td><td class="num">${fmt(o.saldo)}</td></tr>`; }).join('')}</tbody></table>
         ${ocsAbiertas.length > 8 ? `<div class="td-dim" style="font-size:11px;margin-top:3px">…y ${ocsAbiertas.length - 8} órdenes más: el detalle completo está en Trazabilidad.</div>` : ''}`
@@ -18618,7 +18618,7 @@ async function erpFichaArt(base) {
         <div style="font-size:12px;color:var(--tx2)">Nada en camino · entregadas: ${ocsCerradas.sort((a, b) => String(b.oc).localeCompare(String(a.oc))).slice(0, 3).map(o => `OC ${esc2(String(o.oc).replace(/^0+/, ''))} (${fmt(o.unidades)})`).join(' · ')}</div>`
       : `<div style="font-size:12px;color:var(--tx2)">Sin órdenes de producción.</div>`}</div>
       ${ttTiendas.length ? `<div style="margin-top:10px"><div class="flbl" style="margin-bottom:4px">Stock por talla · San Gerardo y Kennedy</div>
-        <table class="erp-tabla" style="width:auto"><thead><tr><th></th>${ttTiendas.map(t => `<th class="num">${esc2(t)}</th>`).join('')}<th class="num">Total</th></tr></thead>
+        <table class="erp-tabla" data-xlf="Stock por talla" style="width:auto"><thead><tr><th>Tienda</th>${ttTiendas.map(t => `<th class="num">${esc2(t)}</th>`).join('')}<th class="num">Total</th></tr></thead>
         <tbody>
           <tr><td style="font-weight:600;white-space:nowrap">San Gerardo</td>${ttTiendas.map(t => `<td class="num">${tallas[t] ? fmt(tallas[t]) : '<span style="color:var(--tx3)">—</span>'}</td>`).join('')}<td class="num" style="font-weight:700">${fmt(tTallas.reduce((s, t) => s + (tallas[t] || 0), 0))}</td></tr>
           ${bst && !Array.isArray(bst) ? `<tr><td style="font-weight:600;white-space:nowrap">Kennedy</td>${ttTiendas.map(t => `<td class="num">${knTallas[t] ? fmt(knTallas[t]) : '<span style="color:var(--tx3)">—</span>'}</td>`).join('')}<td class="num" style="font-weight:700">${fmt(knTot)}</td></tr>` : ''}
@@ -18629,6 +18629,32 @@ async function erpFichaArt(base) {
   ${erpSaltos([['stock', 'Stock Bodega', 'stSearch', base], ['detalle-color', 'Detalle Pedido Color', 'dcSearch', base], ['tabla', 'Trazabilidad', 'tblArtSearch', base], ['venta-despacho', 'Venta vs Despacho', 'vdSearch', base]].filter(x => typeof secPermitida !== 'function' || secPermitida(x[0])))}`;
   erpFichaAbrir(`Artículo ${base}`, cuerpo);
   erpSaltoBind();
+}
+/* 30-11 (Manu, mirando la ficha del 4222: "¿podría salir el Excel?"): la ficha completa en un archivo —
+   una hoja por tabla (Temporadas, Colores, Producción, Stock por talla) y una con Quién lo pidió por talla */
+function erpFichaExcel(base) {
+  if (typeof XLSX === 'undefined') { alert('No se pudo cargar el generador de Excel. Revisa la conexión y vuelve a intentar.'); return; }
+  const libro = XLSX.utils.book_new();
+  const ancho = fs => fs[0].map((_, c) => ({ wch: Math.min(40, Math.max(8, ...fs.slice(0, 200).map(f => String(f[c] ?? '').length + 2))) }));
+  for (const t of document.querySelectorAll('#vkOvBody table[data-xlf]')) {
+    const fs = xlFilas(t);
+    if (fs.length < 2) continue;
+    const hoja = XLSX.utils.aoa_to_sheet(fs);
+    hoja['!cols'] = ancho(fs);
+    XLSX.utils.book_append_sheet(libro, hoja, t.dataset.xlf);
+  }
+  if (ERP_QUIEN && String(ERP_QUIEN.base) === String(base) && ERP_QUIEN.xs.length) {
+    const ts = [...new Set(ERP_QUIEN.xs.flatMap(q => Object.keys(q.pt || {})))].sort((a, b) => (+a || 99) - (+b || 99));
+    const fs = [['Cliente', 'Vendedor', 'Pedidos', 'Pedidas', 'Despachadas', 'Faltan', ...ts.map(t => 'T. ' + t)],
+      ...ERP_QUIEN.xs.map(q => [q.nombre, q.vendedor || '', q.n, q.u, q.d, Math.max(0, q.u - q.d), ...ts.map(t => (q.pt || {})[t] || null)])];
+    const hoja = XLSX.utils.aoa_to_sheet(fs);
+    hoja['!autofilter'] = { ref: XLSX.utils.encode_range({ s: { r: 0, c: 0 }, e: { r: fs.length - 1, c: fs[0].length - 1 } }) };
+    hoja['!cols'] = ancho(fs);
+    XLSX.utils.book_append_sheet(libro, hoja, 'Quién lo pidió');
+  }
+  if (!libro.SheetNames.length) { alert('No hay datos para bajar en esta ficha.'); return; }
+  const d = new Date();
+  XLSX.writeFile(libro, `Articulo ${base} ${String(d.getDate()).padStart(2, '0')}-${String(d.getMonth() + 1).padStart(2, '0')}-${d.getFullYear()}.xlsx`);
 }
 let ERP_QUIEN = null;
 function erpFichaQuienVer() {
