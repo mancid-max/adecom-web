@@ -4,7 +4,7 @@
 <title>ADECOM</title>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="adecom-build" content="2026-11-23-22">
+<meta name="adecom-build" content="2026-11-30-2">
 <meta name="theme-color" content="#17324D">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -12,7 +12,9 @@
 <link rel="preconnect" href="https://cdnjs.cloudflare.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.2/dist/umd/supabase.min.js" integrity="sha384-7i/4BYWz4Mn+lJfg2HWfEPfZQ7tmFKF3CTSKlXBpxWjNlLjcg+T6smpHG4gLmU1u" crossorigin="anonymous"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js" integrity="sha384-vtjasyidUo0kW94K5MXDXntzOJpQgBKXmE7e2Ga4LG0skTTLeBi97eFAXsqewJjw" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+<!-- Copia local primero y el CDN de respaldo: si el CDN falla o lo bloquea una extensión, el Excel y los gráficos quedaban mudos (24-11-2026).
+     25-11: xlsx-js-style (el mismo SheetJS 0.18.5 + estilos de celda): la edición gratis original no escribe colores y Manu pidió la Dif. en rojo/verde -->
+<script src="lib/xlsx-js-style.min.js?v=120" onerror="var s=document.createElement('script');s.src='https://cdn.jsdelivr.net/npm/xlsx-js-style@1.2.0/dist/xlsx.bundle.js';s.integrity='sha384-OUW9euuUyxyHcAhTqbhI+Iyb8LMssXt/cpz0yXhs9UWG2/R/uaWdakx/4cfww7Vb';s.crossOrigin='anonymous';s.referrerPolicy='no-referrer';document.head.appendChild(s)"></script>
 <style>
 #loginOv{position:fixed;inset:0;background:var(--bg);z-index:9999;display:flex;align-items:center;justify-content:center}
 #loginOv.hidden{display:none}
@@ -399,6 +401,9 @@ tbody td{padding:9px 16px;white-space:nowrap;vertical-align:middle}
 #iaInput{flex:1;resize:none;font:inherit;font-size:13px;line-height:1.4;max-height:110px;padding:7px 10px;field-sizing:content;min-block-size:1lh}
 #iaSend{padding:7px 12px;border-radius:7px;border:0;background:var(--ac);color:#fff;font-weight:700;font-size:12.5px;cursor:pointer}
 #iaSend:disabled{opacity:.5;cursor:default}
+#iaMic{padding:7px 8px;border-radius:7px;border:1px solid var(--bd2);background:var(--sf);color:var(--tx2);cursor:pointer;line-height:0}
+#iaMic.grabando{background:#B42318;border-color:#B42318;color:#fff;animation:iaMicPulso 1.2s ease-in-out infinite}
+@keyframes iaMicPulso{50%{box-shadow:0 0 0 6px rgba(180,35,24,.18)}}
 .guia-chips{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
 .guia-chips:empty{display:none}
 .guia-chip{background:var(--sf2);border:1px solid var(--bd);border-radius:14px;padding:4px 10px;font-size:11.5px;cursor:pointer;color:var(--tx2);text-align:left}
@@ -913,7 +918,8 @@ select#sbVista{font:inherit;font-size:12px;height:28px;padding:0 6px;border:1px 
 .erp-etq.er{background:#B42318;color:#fff}
 .erp-etq.wa{background:#FEF0C7;color:#7A3E06;border:1px solid var(--bdwa)}
 .erp-etq.ok{background:#fff;color:#05603A;border:1px solid #05603A}
-.erp-panel{background:var(--sf);border:1px solid var(--bd2)}
+.erp-panel{background:var(--sf);border:1px solid var(--bd2);display:flex;flex-direction:column}
+.erp-panel>.erp-pf{margin-top:auto}   /* el pie abajo: así los recuadros de una misma fila terminan parejos */
 .erp-ph{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;padding:8px 12px;background:var(--sf2);border-bottom:1px solid var(--bd2)}
 .erp-ph h2{margin:0;font-size:14px;font-weight:700;color:var(--marino)}
 .erp-ph .sub{font-size:12px;color:var(--tx2)}
@@ -1101,7 +1107,7 @@ body.menu-oculto .fbar.fija{left:24px}
     <div id="guiaCuerpo"></div>
     <div id="iaChat" class="guia-chat"></div>
     <div id="guiaChips" class="guia-chips"></div>
-    <form id="iaForm" class="guia-form" style="display:none" autocomplete="off"><textarea id="iaInput" class="finput" rows="1" placeholder="Pregúntale a Mohi sobre lo que ves…" maxlength="1000"></textarea><button id="iaSend" type="submit">Enviar</button></form>
+    <form id="iaForm" class="guia-form" style="display:none" autocomplete="off"><textarea id="iaInput" class="finput" rows="1" placeholder="Pregúntale a Mohi sobre lo que ves…" maxlength="1000"></textarea><button id="iaMic" type="button" style="display:none" title="Preguntar hablando: toca, habla y Mohi responde" aria-label="Preguntar por voz"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10v1a7 7 0 0 0 14 0v-1"/><path d="M12 18v4"/><path d="M8 22h8"/></svg></button><button id="iaSend" type="submit">Enviar</button></form>
   </div>
   <div class="guia-fila">
     <button type="button" class="guia-aviso" id="guiaAviso" aria-label="Abrir la guía"><span class="guia-mano">👋</span><span>Hola, soy <b>Mohi</b>. ¿Te ayudo con esta pantalla?</span><span class="guia-aviso-x" title="No mostrar más por hoy">✕</span></button>
@@ -1327,7 +1333,7 @@ body.menu-oculto .fbar.fija{left:24px}
     </select>
     <div class="hd-buscar">
       <svg aria-hidden="true" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#5B6573" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>
-      <input id="irGlobal" type="text" placeholder="Ir a… cliente, artículo o pantalla" autocomplete="off" aria-label="Ir a cliente, artículo o pantalla">
+      <input id="irGlobal" type="text" placeholder="Ir a… cliente, RUT, artículo o pantalla" autocomplete="off" aria-label="Ir a cliente, RUT, artículo o pantalla">
       <span class="hd-f3">F3</span>
       <div id="irRes" style="display:none"></div>
     </div>
@@ -1465,9 +1471,9 @@ function printTable({ table, title, subtitle = '', landscape = true }) {
   const meta = document.getElementById('hdTs')?.textContent || '';
   w.document.write(`<!doctype html><html lang="es"><head><meta charset="utf-8"><title>${title}</title>
   <style>
-    /* Solo la orientación: el papel (carta, A4) lo pone la impresora. Con "A4" fijo, una impresora con carta avisaba
-       que el papel no era el adecuado y la tabla salía cortada (Manu, 03-11-2026). */
-    @page{size:${landscape ? 'landscape' : 'portrait'};margin:10mm}
+    /* Papel carta explícito: sin tamaño, Chrome manda el papel por defecto del diálogo (A4 en el Mac) y la Canon
+       con carta pide confirmar en el panel y corta el borde — A4 apaisado es más ancho que la carta (Manu, 24-11-2026). */
+    @page{size:letter ${landscape ? 'landscape' : 'portrait'};margin:10mm}
     body{font-family:Segoe UI,Arial,sans-serif;color:#111;font-size:10px;margin:0}
     h1{font-size:15px;margin:0 0 2px}
     .sub{color:#555;font-size:10px;margin-bottom:8px}
@@ -2268,6 +2274,18 @@ function bindInicio() {
     if (t.length < 2) { res.style.display = 'none'; res.replaceChildren(); return; }
     const arts = (PEDS_ART || []).filter(p => lla(p.base).includes(t)).slice(0, 5)
       .map(p => ({ tipo: 'art', k: p.base, sub: `T${p.temp} · saldo ${fmt(p.saldo)} · stock ${fmt(p.stock)}` }));
+    /* 27-11: la variante con color (420501 / 01420501) también encuentra, igual que en el buscador de arriba */
+    const td = t.replace(/\D/g, '');
+    if (td.length >= 5 && !arts.length) {
+      for (const p of (PEDS_ART || [])) {
+        for (const m of (p.modelos || [])) {
+          const cod = '01' + p.base + String(m.mod || '');
+          if (cod.includes(td) || cod.slice(2).includes(td)) arts.push({ tipo: 'art', k: p.base, sub: `${cod} · color ${m.mod} · T${p.temp}` });
+          if (arts.length >= 5) break;
+        }
+        if (arts.length >= 5) break;
+      }
+    }
     const clis = INI_CLI.filter(c => lla(c.n).includes(t)).slice(0, 5)
       .map(c => ({ tipo: 'cli', k: c.n, sub: c.ciudad || 'cliente' }));
     const xs = [...arts, ...clis].slice(0, 8);
@@ -2452,6 +2470,16 @@ function secDetalleColor() {
     <div class="kpi" data-dck="bota" id="dck-bota" role="button" tabindex="0" title="Ver solo esa bota"><span class="v" id="dck-bota-val">—</span><span class="n" id="dck-bota-lbl">La bota más pedida</span><span class="s" id="dck-bota-sub">&nbsp;</span><span class="s" style="color:var(--ac)">Ver solo esa bota ›</span></div>
     <div class="kpi" data-dck="tiro" id="dck-tiro" role="button" tabindex="0" title="Ver solo ese tiro"><span class="v" id="dck-tiro-val">—</span><span class="n" id="dck-tiro-lbl">El tiro más pedido</span><span class="s" id="dck-tiro-sub">&nbsp;</span><span class="s" style="color:var(--ac)">Ver solo ese tiro ›</span></div>
   </div>
+  <div class="tbl-card" id="dcRankCard">
+    <div class="tbl-head xl-head"><div class="xl-izq"><div class="card-ttl" style="margin:0">Ranking por tipo de bota</div><div class="card-sub" style="margin:2px 0 0" id="dcRankSub"></div></div>${btnExcel('', 'Baja el ranking por tipo a Excel')}<div class="xl-der"></div></div>
+    <div class="tbl-scroll">
+      <table>
+        <thead><tr><th>Tipo</th><th data-xl-no></th><th class="r">Modelos</th><th class="r">Unidades</th><th class="r">% de lo pedido</th><th>Top modelo</th></tr></thead>
+        <tbody id="dcRankBody"></tbody>
+      </table>
+    </div>
+    <div class="tbl-foot">Unidades pedidas por tipo con la temporada, la búsqueda y el tiro aplicados; el filtro Bota no achica el ranking, solo marca su fila. Toca un tipo para dejar solo sus modelos (y de nuevo para soltarlo).</div>
+  </div>
   ${grafCard('dcGraf', '¿Qué modelo se pide más y cuánto está cortado?', 'Los 15 modelos más pedidos de lo que se ve: la barra azul es lo pedido y la gris azulada lo cortado (todas sus órdenes de corte); la diferencia es lo que falta por cubrir. Toca una barra para ver sus colores.', 760)}
   <div class="tbl-card">
     <div class="tbl-head xl-head"><div class="xl-izq"><div class="card-ttl" style="margin:0">Pedidos por modelo y color</div><div class="card-sub" style="margin:2px 0 0">▸ despliega los colores de un modelo · toca un color para abrir sus tallas por cliente.</div></div>${btnExcel()}<div class="xl-der"></div></div>
@@ -2558,7 +2586,9 @@ async function secTop10() {
 
 /* ── STOCK BODEGA ───────────────────────────────────────────── */
 async function secStock() {
-  const [data] = await Promise.all([load('saldos_bodega.json'), window._bodegaMode ? null : load('pedidos.json')]);
+  /* traza_oc con catch: si el rol no puede leerlo (RLS), la sección vive igual, solo sin el panel de caídas */
+  const [data, , toc] = await Promise.all([load('saldos_bodega.json'), window._bodegaMode ? null : load('pedidos.json'),
+    load('traza_oc.json').catch(() => [])]);
   if (!data.length) return makePH(
     '<path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/>',
     'Stock Bodega', 'Sin datos de stock');
@@ -2585,6 +2615,52 @@ async function secStock() {
   // KPIs iniciales (todas las sucursales, campo prendas = suc 01-33 ya calculado)
   const totalPrendas = data.reduce((s,r) => s + (r.prendas||0), 0);
   const artConStock  = data.filter(r => (r.prendas||0) > 0).length;
+
+  /* Qué cayó en bodega, día a día (Manu, 26-11: "la idea de esto es saber qué cae en bodega por día"):
+     la fecha en que la orden terminó Terminación según el ERP ≈ el día en que sus prendas entregadas
+     llegaron a bodega — el mismo criterio del "A bodega" del Panel BI. El ERP suele anotar con un día
+     de desfase, así que "ayer" suele traer lo de hoy. */
+  const esc = s => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
+  const caidas = [];
+  for (const o of (Array.isArray(toc) ? toc : [])) {
+    if ((o.ent || 0) <= 0) continue;
+    const t = (o.stages || []).find(s => s.name === 'Terminacion');
+    const f = t && t.fin && /^\d{2}\/\d{2}\/\d{4}$/.test(t.fin) ? t.fin : '';
+    if (!f) continue;
+    caidas.push({ iso: f.slice(6) + '-' + f.slice(3, 5) + '-' + f.slice(0, 2), dmy: f.slice(0, 5),
+                  oc: (o.oc || '').trim(), art: (o.articulo || '').trim(), u: o.ent || 0,
+                  muestra: /MUESTRA|SET/i.test(o.tipo || '') });
+  }
+  caidas.sort((a, b) => a.iso < b.iso ? 1 : a.iso > b.iso ? -1 : b.u - a.u);
+  const caidasDias = [...new Set(caidas.map(c => c.iso))].slice(0, 10);
+  const hoyIsoSt = new Date().toLocaleDateString('en-CA');
+  const caidasHtml = (() => {
+    if (!caidasDias.length) return '';
+    const porDia = caidasDias.map(d => ({ d, rows: caidas.filter(c => c.iso === d) }));
+    const filas = porDia.map(({ d, rows }) => rows.map((c, i) => `
+      <tr${admin ? ` style="cursor:pointer" onclick="erpFichaArt('${esc(String(c.art).slice(2, 6))}')"` : ''}>
+        <td>${i === 0 ? `<b>${d === hoyIsoSt ? 'Hoy' : esc(c.dmy)}</b><div class="td-dim" style="font-size:11px">${fmt(rows.reduce((s, x) => s + x.u, 0))} prendas</div>` : `<span class="td-dim">${d === hoyIsoSt ? 'Hoy' : esc(c.dmy)}</span>`}</td>
+        <td class="td-dim">${esc(c.oc.replace(/^0+/, ''))}${c.muestra ? ' <span class="erp-etq" style="font-size:9px">MUESTRA</span>' : ''}</td>
+        <td class="td-code">${esc(c.art)}</td>
+        <td class="r td-num">${fmt(c.u)}</td>
+      </tr>`).join('')).join('');
+    return `
+  <div class="tbl-card" style="margin-bottom:14px">
+    <div class="tbl-head xl-head">
+      <div class="xl-izq"><div class="card-ttl" style="margin:0">Qué cayó en bodega, día a día</div>
+        <div class="card-sub" style="margin:2px 0 0">Órdenes que terminaron Terminación ese día según el ERP, con sus prendas entregadas · últimos ${caidasDias.length} días con ingresos${admin ? ' · toca una fila para abrir el artículo' : ''}</div></div>
+      ${btnExcel()}
+      <div class="xl-der"><span class="td-dim">${fmt(porDia.reduce((s, x) => s + x.rows.reduce((a, c) => a + c.u, 0), 0))} prendas</span></div>
+    </div>
+    <div class="tbl-scroll" style="max-height:420px">
+      <table>
+        <thead><tr><th>Día</th><th>OC</th><th data-ord="t">Artículo</th><th class="r" data-ord="n">Prendas</th></tr></thead>
+        <tbody>${filas}</tbody>
+      </table>
+    </div>
+    <div class="tbl-foot">El ERP suele anotar los movimientos con un día de desfase: lo que cayó hoy puede aparecer recién mañana.</div>
+  </div>`;
+  })();
 
   // Filas de tabla — atributos data-s01, data-s04, etc. por sucursal
   const rowsHtml = data
@@ -2661,6 +2737,7 @@ async function secStock() {
     ${tarjeta('caj', 'Ya en cajas', 'var(--wa)', 'Ver cuáles')}
     ${admin ? tarjeta('neg', 'Con stock negativo', 'var(--er)', 'Ver cuáles') : ''}
   </div>
+  ${caidasHtml}
   <div class="tbl-card">
     <div class="tbl-head xl-head">
       <div class="xl-izq"><div class="card-ttl" style="margin:0" id="stTtl">Artículos en bodega</div></div>
@@ -4772,6 +4849,9 @@ try {
   if (_s && _ok(_s.b) && _s.b.length === 1 && _ok(_s.c)) { CL_ACTS = _s.b.map(String); CL_BASE = _s.c.map(String); }
 } catch (e) {}
 
+/* La cuenta corriente real y las facturas, para partir la deuda por fecha de vencimiento (Manu, 24-11: "la deuda
+   termina en enero del 2027... aunque tengan deuda le podemos seguir vendiendo"). Las deja secClientes al cargar. */
+let CL_CT = null, CL_FACS = null;
 function clInactivos(peds) {
   const gm = new Map();
   if (CL_SIN_MAGIC) peds = peds.filter(p => !esMagic(p));
@@ -4807,16 +4887,43 @@ function clInactivos(peds) {
       const compradas = [...g.temps].filter(t => +t >= 37).sort((a,b)=>+b-+a);   // desde la T37: la historia completa que traen los pedidos (Manu, 10-11-2026)
       const c = g.cli || {};
       const deuda = (c.deuda || 0) + (c.cheques || 0);
+      // La deuda con fecha: vencida vs lo que vence en 30/60/90 días, con la cuenta corriente real si la hay
+      const hoyD = new Date(today() + 'T12:00:00');
+      const ctEnt = CL_CT ? CL_CT[vRut(g)] : null;
+      const v = (ctEnt && ctEnt.d && ctEnt.d.length) ? ddReal(ctEnt, hoyD)
+              : (CL_FACS && deuda > 0) ? ddVencido((c.deuda || 0), CL_FACS.get(vRut(g)) || [], hoyD) : null;
+      const dVenc = v ? v.v1 + v.v30 + v.v60 + v.v90 : 0;
+      /* 25-11 (Manu: "cuando se pasan los 90 días, ¿se sabe ese dato? debería saberse"): el +90 va aparte en
+         los dos sentidos — dv90 = lleva MÁS de 90 días vencida; pvM = vence a MÁS de 90 días (antes se mezclaba
+         con el tramo 61-90) */
+      const dv90 = v ? v.v90 : 0;
+      let pv30 = 0, pv60 = 0, pv90 = 0, pvM = 0, dUlt = '';
+      if (v) for (const d of v.docs) if (d.k === 'xv') {
+        const f = -d.dias;
+        if (f <= 30) pv30 += d.toma; else if (f <= 60) pv60 += d.toma; else if (f <= 90) pv90 += d.toma; else pvM += d.toma;
+        if ((d.vence || '') > dUlt) dUlt = d.vence || '';
+      }
       const sinCupo = !!(c.credito > 0 && c.disponible <= 0);
-      // Se ordena de lo más accionable a lo menos: bloqueado y sin cupo no pueden comprar aunque quieran
-      const motivo = g.bloq ? 'bloqueado' : sinCupo ? 'sin cupo' : deuda > 0 ? 'con deuda' : 'sin motivo visible';
+      // Se ordena de lo más accionable a lo menos: bloqueado y sin cupo no pueden comprar aunque quieran.
+      // 25-11 (Manu, vía la sesión PAGINA WEB: "salen con deuda pero están al día"): deuda toda por vencer
+      // NO es motivo — queda como 'al día'; 'con deuda' es solo vencida (o deuda sin detalle de vencimientos)
+      const motivo = g.bloq ? 'bloqueado' : sinCupo ? 'sin cupo' : dVenc > 0 ? 'con deuda'
+                   : (deuda > 0 && v) ? 'al día' : deuda > 0 ? 'con deuda' : 'sin motivo visible';
       const dias = g.ult ? Math.round((Date.now() - new Date(g.ult + 'T00:00:00').getTime()) / 86400000) : 0;
       return { ...g, compradas, ultTemp: compradas[0] || '', unidades: CL_BASE.reduce((s,t)=>s+(g.u[t]||0),0),
                at: CL_ACTS.some(tt => (tempsNombre.get(g.nombre.trim()) || g.temps).has(String(tt))),
-               deuda, cupo: c.disponible || 0, sinCupo, motivo, dias };
+               deuda, cupo: c.disponible || 0, sinCupo, motivo, dias,
+               dVenc, dv90, pv30, pv60, pv90, pvM, dUlt, conCt: !!v };
     })
     .sort((a,b) => b.unidades - a.unidades);
 }
+/* El cuento de la deuda con fecha, para el título de la celda: cuánto está vencido, cuánto por vencer y hasta cuándo */
+const clFchCL = f => (f || '').split('-').reverse().join('-');
+const clDvTip = c => c.deuda > 0 ? [c.dVenc > 0 ? `vencida ${fmtM(c.dVenc)}` : '',
+  c.dv90 > 0 ? `${fmtM(c.dv90)} lleva más de 90 días vencida` : '',
+  (c.pv30 + c.pv60 + c.pv90 + (c.pvM || 0)) > 0 ? `por vencer ${fmtM(c.pv30 + c.pv60 + c.pv90 + (c.pvM || 0))}` : '',
+  c.dUlt ? `el último documento vence el ${clFchCL(c.dUlt)}` : '',
+  !c.conCt ? 'sin detalle en la cuenta corriente' : ''].filter(Boolean).join(' · ') : '';
 
 /* Zonas de Chile por ciudad (las ciudades vienen en mayúsculas, como en el ERP). Si una ciudad no está aquí, cae en "Sin zona". */
 /* Zonas de Chile, y dentro de cada una las ciudades de norte a sur: el orden del mapa, de arriba a abajo del país */
@@ -4893,7 +5000,7 @@ function clMapaVentana(r) {
   const d0 = CL_MAPA_L && CL_MAPA_L.get(r); if (!d0) return;
   const fv = CL_MAPA_F || (() => true);
   const d = { la: d0.la.filter(fv), ln: d0.ln.filter(fv) }; d.a = d.la.length; d.n = d.ln.length;
-  const fila = (c, at) => `<tr><td style="max-width:240px;overflow:hidden;text-overflow:ellipsis">${escT(c.nombre)}</td><td class="td-dim">${escT(c.ciudad) || '—'}</td><td class="r td-num">${fmt(c.unidades)}</td><td class="r td-num" style="color:${c.deuda > 0 ? 'var(--wa)' : 'var(--tx3)'}">${c.deuda > 0 ? fmtM(c.deuda) : '—'}</td><td>${at ? '<span class="erp-etq" style="background:var(--ok10);color:var(--ok)">ATENDIDO</span>' : c.motivo === 'bloqueado' ? '<span class="erp-etq er">BLOQUEADO</span>' : c.motivo === 'sin cupo' ? '<span class="erp-etq er">SIN CUPO</span>' : c.motivo === 'con deuda' ? '<span class="erp-etq wa">CON DEUDA</span>' : '<span class="erp-etq er">SIN ATENDER</span>'}</td></tr>`;
+  const fila = (c, at) => `<tr><td style="max-width:240px;overflow:hidden;text-overflow:ellipsis">${escT(c.nombre)}</td><td class="td-dim">${escT(c.ciudad) || '—'}</td><td class="r td-num">${fmt(c.unidades)}</td><td class="r td-num" title="${clDvTip(c).replace(/"/g, '&quot;')}" style="color:${c.dVenc > 0 ? 'var(--er)' : c.deuda > 0 ? 'var(--wa)' : 'var(--tx3)'}">${c.deuda > 0 ? fmtM(c.deuda) : '—'}</td><td>${at ? '<span class="erp-etq" style="background:var(--ok10);color:var(--ok)">ATENDIDO</span>' : c.motivo === 'bloqueado' ? '<span class="erp-etq er">BLOQUEADO</span>' : c.motivo === 'sin cupo' ? '<span class="erp-etq er">SIN CUPO</span>' : c.motivo === 'con deuda' ? '<span class="erp-etq wa">DEUDA VENCIDA</span>' : c.motivo === 'al día' ? '<span class="erp-etq" style="background:var(--ok10);color:var(--ok)">AL DÍA</span>' : '<span class="erp-etq er">SIN ATENDER</span>'}</td></tr>`;
   const cab = '<tr><th>Cliente</th><th>Ciudad</th><th class="r">Compraba</th><th class="r">Deuda</th><th>Estado</th></tr>';
   document.getElementById('clMapOvTtl').textContent = `${r} — ${d.a} atendidos · ${d.n} sin atender`;
   document.getElementById('clMapOvBody').innerHTML = `
@@ -4975,8 +5082,13 @@ function faltanT45Tabla(peds) {
   </div>`;
 }
 async function secClientes() {
-  const peds = await load('pedidos.json');
+  const [peds, docsV, ctx] = await Promise.all([load('pedidos.json'), load('docs_venta.json'), load('ctacte.json')]);
   if (!peds.length) return makePH('<path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/>','Clientes Inactivos','Sin datos disponibles');
+  // La cuenta corriente real y las facturas como respaldo, para la deuda con fecha (mismo criterio que la sección Deudas)
+  CL_CT = ctx && !Array.isArray(ctx) && ctx.clientes ? ctx.clientes : null;
+  CL_FACS = new Map();
+  for (const d of (docsV || [])) if (d.fecha_iso && /^(F\/Elec|FACT|Ndeb)$/.test(d.tipo || '')) { const r = vRut(d); if (r) { if (!CL_FACS.has(r)) CL_FACS.set(r, []); CL_FACS.get(r).push(d); } }
+  for (const xs of CL_FACS.values()) xs.sort((a, b) => b.fecha_iso.localeCompare(a.fecha_iso) || String(b.dcto).localeCompare(String(a.dcto)));
 
   const base = clInactivos(peds);
   await clObsCargar();
@@ -4994,23 +5106,24 @@ async function secClientes() {
     data-vend="${esc(c.vendedor.toLowerCase())}" data-ult="${c.ultTemp}" data-u="${c.unidades}"
     data-uds="${esc(c.compradas.map(t => `${t}:${c.u[t]||0}`).join(','))}" data-ultf="${esc(c.ultF||'')}"
     data-motivo="${c.motivo}" data-rutn="${vRut(c)}" data-obs="${(CL_OBS[vRut(c)] && CL_OBS[vRut(c)].texto) ? 1 : 0}" data-deuda="${c.deuda}" data-cupo="${c.cupo}" data-dias="${c.dias}"
+    data-dvenc="${c.dVenc}" data-dv90="${c.dv90}" data-pv30="${c.pv30}" data-pv60="${c.pv60}" data-pv90="${c.pv90}" data-pvm="${c.pvM}" data-dvcto="${esc(c.dUlt||'')}"
     data-ciudadtxt="${esc(c.ciudad||'')}" data-vendtxt="${esc(c.vendedor||'')}">
     <td style="max-width:260px;overflow:hidden;text-overflow:ellipsis;border-left:3px solid ${c.motivo === 'bloqueado' || c.motivo === 'sin cupo' ? 'var(--er)' : c.motivo === 'con deuda' ? 'var(--wa)' : 'transparent'}">${escT(c.nombre)}${fichasBadge(c.cli)}${CL_MODO === 'todos' ? (c.at ? ' <span class="erp-etq" style="background:var(--ok10);color:var(--ok)">ATENDIDO</span>' : ' <span class="erp-etq er">SIN ATENDER</span>') : ''}</td>
     <td class="td-dim">${escT(c.rut)||'—'}</td>
     <td class="td-dim">${escT(c.ciudad) || '—'}</td>
     <td style="white-space:nowrap">${c.compradas.slice(0, 4).map(t=>`<span class="badge ${tcFor(t).cls}" style="display:inline-flex;flex-direction:column;align-items:center;line-height:1.2;padding:2px 6px;font-size:9px;margin-right:2px;vertical-align:middle"><span>${t}</span><b style="font-size:10px">${fmt(c.u[t] || 0)}</b></span>`).join('')}${c.compradas.length > 4 ? `<span class="badge" style="display:inline-flex;flex-direction:column;align-items:center;line-height:1.2;padding:2px 6px;font-size:9px;background:var(--sf2);color:var(--tx2);vertical-align:middle" title="También: ${c.compradas.slice(4).map(x => `T${x}: ${fmt(c.u[x] || 0)}`).join(' · ')}"><span>+${c.compradas.length - 4}</span><b style="font-size:10px">${fmt(c.compradas.slice(4).reduce((a, x) => a + (c.u[x] || 0), 0))}</b></span>` : ''}</td>
     <td class="r td-num">${fmt(c.unidades)}</td>
-    <td class="r td-num" style="color:${c.deuda > 0 ? 'var(--wa)' : 'var(--tx3)'}">${c.deuda > 0 ? fmtM(c.deuda) : '—'}</td>
+    <td class="r td-num" title="${esc(clDvTip(c))}" style="color:${c.dVenc > 0 ? 'var(--er)' : c.deuda > 0 ? 'var(--wa)' : 'var(--tx3)'}">${c.deuda > 0 ? fmtM(c.deuda) : '—'}</td>
     <td class="r td-dim" title="${esc(c.ultF||'')}">${c.dias ? c.dias + ' d' : '—'}</td>
     <td style="white-space:nowrap">${
       c.motivo === 'bloqueado' ? '<span class="erp-etq er">BLOQUEADO</span>'
       : c.motivo === 'sin cupo' ? '<span class="erp-etq er">SIN CUPO</span>'
-      : c.motivo === 'con deuda' ? '<span class="erp-etq wa">CON DEUDA</span>'
+      : c.motivo === 'con deuda' ? '<span class="erp-etq wa">DEUDA VENCIDA</span>'
+      : c.motivo === 'al día' ? '<span class="erp-etq" style="background:var(--ok10);color:var(--ok)" title="Debe, pero todo dentro del plazo: se le puede vender">AL DÍA</span>'
       : '<span class="td-dim" style="font-size:10px">—</span>'}</td>
     <td>${obsChip(vRut(c))}</td>
   </tr>`).join('');
 
-  const ultimas = [...new Set(base.map(c => c.ultTemp).filter(Boolean))].sort((a,b)=>+b-+a);
   return `
   <div class="fbar cl-fbar">
     <div class="fbar-row">
@@ -5024,7 +5137,7 @@ async function secClientes() {
     </div>
     <div class="fbar-row">
     <div class="fgrp"><span class="flbl">Buscar</span>
-    <input id="clSearch" class="finput fsearch" placeholder="Cliente, ciudad o vendedor…" style="width:230px"></div>
+    <input id="clSearch" class="finput fsearch" placeholder="Cliente, RUT, ciudad o vendedor…" style="width:230px"></div>
     <div class="fgrp"><span class="flbl">Estado</span><div class="segs" id="clEstadoSegs"><button class="seg${CL_MODO === 'inactivos' ? ' on' : ''}" data-ce="inactivos">Inactivos</button><button class="seg${CL_MODO === 'activos' ? ' on' : ''}" data-ce="activos">Activos</button><button class="seg${CL_MODO === 'todos' ? ' on' : ''}" data-ce="todos">Ambos</button></div></div>
     <div class="fgrp"><span class="flbl" title="Con o sin Magic World, la tienda propia">Magic</span><div class="segs" id="clMagicSegs"><button class="seg${CL_SIN_MAGIC ? '' : ' on'}" data-cm="con">Con Magic</button><button class="seg${CL_SIN_MAGIC ? ' on' : ''}" data-cm="sin">Sin Magic</button></div></div>
     <div class="fgrp"><span class="flbl" title="La colección que se está vendiendo: el que no la pidió, falta">Colección base</span><div class="segs" id="clBaseSegs">${[37, 38, 39, 40, 41, 42, 43, 44, 45].map(tt => `<button class="seg${CL_ACTS.includes(String(tt)) ? ' on' : ''}" data-clb="${tt}">T${tt}</button>`).join('')}</div></div>
@@ -5036,7 +5149,9 @@ async function secClientes() {
       <button class="seg on" data-m="all">Todos <span class="db-n">${fmt(base.length)}</span></button>
       <button class="seg" data-m="bloq" title="Tienen el pedido bloqueado">Bloqueados <span class="db-n"></span></button>
       <button class="seg" data-m="nobloq" title="No están bloqueados: se les puede vender hoy">No bloqueados <span class="db-n"></span></button>
-      <button class="seg" data-m="deuda" title="Deben algo, estén bloqueados o no">Con deuda <span class="db-n"></span></button>
+      <button class="seg" data-m="deuda" title="Deben plata ya vencida (o deuda sin detalle de vencimientos), estén bloqueados o no">Deuda vencida <span class="db-n"></span></button>
+      <button class="seg" data-m="aldia" title="Tienen deuda pero toda dentro del plazo: se les puede seguir vendiendo">Al día <span class="db-n"></span></button>
+      <button class="seg" data-m="sindeuda" title="No deben nada">Sin deuda <span class="db-n"></span></button>
       ${base.some(c => c.sinCupo) ? '<button class="seg" data-m="cupo" title="Tienen crédito pero ya no les queda cupo">Sin cupo <span class="db-n"></span></button>' : ''}
     </div></div>
     <div class="fgrp"><span class="flbl" title="Las notas escritas en la ficha de cada cliente">Observación</span>
@@ -5047,10 +5162,13 @@ async function secClientes() {
     </div></div>
     </div>
     <div class="fbar-row">
-    <div class="fgrp"><span class="flbl" title="La última colección que compró">Última colección</span>
-    <div class="segs" id="clUltSegs">
-      <button class="seg on" data-u="all">Todas</button>
-      ${ultimas.map(t => `<button class="seg" data-u="${t}">T${t}</button>`).join('')}
+    <div class="fgrp"><span class="flbl" title="Cuándo vence lo que deben, según la cuenta corriente: la vencida hay que cobrarla; a los que les vence más adelante se les puede seguir vendiendo">Deuda por días</span>
+    <div class="segs" id="clDvSegs">
+      <button class="seg on" data-dv="all">Todas</button>
+      <button class="seg" data-dv="venc" title="Ya venció: hay que cobrar">Vencida <span class="db-n"></span></button>
+      <button class="seg" data-dv="30" title="Les vence dentro de 30 días">30 días <span class="db-n"></span></button>
+      <button class="seg" data-dv="60" title="Les vence entre 31 y 60 días">60 días <span class="db-n"></span></button>
+      <button class="seg" data-dv="90" title="Les vence a 61 días o más">90 días <span class="db-n"></span></button>
     </div></div>
     </div>
   </div>
@@ -5072,12 +5190,12 @@ async function secClientes() {
     </div>
     <div class="tbl-scroll">
       <table>
-        <thead><tr id="clThead"><th>Cliente</th><th>RUT</th><th>Ciudad</th><th title="Las colecciones en que compró, desde la T37">Compró en</th><th class="r" data-sort="u" style="cursor:pointer" title="Unidades que compró en T40–T43 — de la más alta a la más baja">Unidades <span class="si">▼</span></th><th class="r" data-sort="deuda" style="cursor:pointer" title="Deuda en cuenta corriente más cheques">Deuda <span class="si">↕</span></th><th class="r" data-sort="dias" style="cursor:pointer" title="Días desde su último pedido">Sin comprar <span class="si">↕</span></th><th title="Lo que podría estar frenando la compra">Motivo</th><th title="Nota del equipo: se edita en la ficha del cliente">Observación</th></tr></thead>
+        <thead><tr id="clThead"><th>Cliente</th><th>RUT</th><th>Ciudad</th><th title="Las colecciones en que compró, desde la T37">Compró en</th><th class="r" data-sort="u" style="cursor:pointer" title="Unidades que compró en ${clCompTxt('–')} — de la más alta a la más baja">Unidades <span class="si">▼</span></th><th class="r" data-sort="deuda" style="cursor:pointer" title="Deuda en cuenta corriente más cheques. Rojo: tiene deuda ya vencida; ámbar: toda está por vencer y se le puede seguir vendiendo. Pasa el mouse por el monto para ver el detalle con fechas">Deuda <span class="si">↕</span></th><th class="r" data-sort="dias" style="cursor:pointer" title="Días desde su último pedido">Sin comprar <span class="si">↕</span></th><th title="Lo que podría estar frenando la compra">Motivo</th><th title="Nota del equipo: se edita en la ficha del cliente">Observación</th></tr></thead>
         <tbody id="clBody">${rowsHtml}</tbody>
       </table>
       <div class="erp-pf" id="clFoot" style="border-top:2px solid var(--marino);font-weight:600;color:var(--tx1)">${base.length} clientes · ${fmt(base.reduce((s,c)=>s+c.unidades,0))} unidades</div>
     </div>
-    <div class="erp-pf">${CL_MODO === 'activos' ? `Clientes que compraron la ${clActsTxt(' o ')}.` : CL_MODO === 'todos' ? `Clientes que compraron en alguna de las ${clCompTxt(', ')} o la ${clActsTxt(' o ')}.` : `Clientes que compraron en alguna de las ${clCompTxt(', ')} y todavía no piden la ${clActsTxt(' ni ')}.`} Motivo: lo que los frena según su ficha (bloqueo, cupo o deuda). Toca un cliente para ver cuánto compró por colección y un encabezado para ordenar; la observación se edita en la ficha.</div>
+    <div class="erp-pf">${CL_MODO === 'activos' ? `Clientes que compraron la ${clActsTxt(' o ')}.` : CL_MODO === 'todos' ? `Clientes que compraron en alguna de las ${clCompTxt(', ')} o la ${clActsTxt(' o ')}.` : `Clientes que compraron en alguna de las ${clCompTxt(', ')} y todavía no piden la ${clActsTxt(' ni ')}.`} Motivo: lo que los frena según su ficha (bloqueo, cupo o deuda VENCIDA; "al día" debe pero dentro del plazo y se le puede vender). Toca un cliente para ver cuánto compró por colección y un encabezado para ordenar; la observación se edita en la ficha.</div>
   </div>
   ${faltanT45Tabla(peds)}`;
 }
@@ -5203,8 +5321,9 @@ async function secKennedy() {
    observaciones"): el 18-11 era una tarjeta al final de Stock Kennedy; ahora es su entrada
    "Observaciones Kennedy" en el menú. Misma tabla observaciones_kennedy. */
 function secKnObs() {
+  /* 24-11 (Manu: "también necesito que ingrese datos de observación"): bodega también escribe; borrar sigue siendo del admin */
   return `
-  ${window._bodegaMode ? '' : `<div class="tbl-card">
+  <div class="tbl-card">
     <div class="tbl-head"><div class="card-ttl" style="margin:0">Escribir una observación</div></div>
     <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:flex-start;padding:12px 14px">
       <input id="knObsNombre" class="finput" placeholder="Nombre" style="width:150px">
@@ -5212,8 +5331,8 @@ function secKnObs() {
       <button class="seg" id="knObsGuardar" style="border:1px solid var(--bd2)">Guardar</button>
       <span class="td-dim" id="knObsEstado" aria-live="polite" style="font-size:11px;align-self:center"></span>
     </div>
-  </div>`}
-  <div class="tbl-card" ${window._bodegaMode ? '' : 'style="margin-top:14px"'}
+  </div>
+  <div class="tbl-card" style="margin-top:14px">
     <div class="tbl-head"><div class="card-ttl" style="margin:0">Lo anotado</div></div>
     <div id="knObsLista"><div class="td-dim" style="padding:10px 14px">Cargando…</div></div>
     <div class="tbl-foot">Lo que anote el equipo de la tienda queda acá para todos, con su fecha; lo más nuevo arriba.</div>
@@ -5332,12 +5451,19 @@ function cvHace(t) {
   return m < 60 ? `${m} min` : m < 48 * 60 ? `${Math.round(m / 60)} h` : `${Math.round(m / 1440)} días`;
 }
 async function cvFetch(q = '', body = null) {
-  const { data: { session } } = await sb.auth.getSession();
+  /* 27-11 (Manu: "se queda en cargando"): getSession puede colgarse para siempre tras dormir el
+     computador (deadlock conocido de supabase-js al refrescar el token) y la pantalla quedaba muda.
+     Tope de 8 s a la sesión y de 45 s a la llamada: mejor un mensaje claro que un "cargando…" eterno. */
+  const ses = await Promise.race([sb.auth.getSession(), new Promise(res => setTimeout(() => res('colgado'), 8000))]);
+  if (ses === 'colgado') return { ok: false, mensaje: 'La sesión no responde: recarga la página (F5) y vuelve a intentar.' };
+  const session = (ses && ses.data || {}).session;
   if (!session) return { ok: false, mensaje: 'Tu sesión se cerró: vuelve a ingresar.' };
-  const r = await fetch(CV_URL + q, { method: body ? 'POST' : 'GET',
+  const ctl = new AbortController(), tmr = setTimeout(() => ctl.abort(), 45000);
+  const r = await fetch(CV_URL + q, { method: body ? 'POST' : 'GET', signal: ctl.signal,
     headers: { Authorization: 'Bearer ' + session.access_token, ...(body ? { 'Content-Type': 'application/json' } : {}) },
     body: body ? JSON.stringify(body) : undefined }).catch(() => null);
-  if (!r) return { ok: false, mensaje: 'No hay conexión con el servidor de las conversaciones.' };
+  clearTimeout(tmr);
+  if (!r) return { ok: false, mensaje: 'El servidor de las conversaciones no respondió (45 s): reintenta en un momento.' };
   const j = await r.json().catch(() => ({}));
   if (!j.mensaje && !r.ok) j.mensaje = `Error ${r.status}`;
   if (!r.ok) j.ok = false;
@@ -5920,6 +6046,124 @@ async function raCargarSueltas() {
     }
   } catch (e) {}
 }
+/* 24-11 (Manu: "¿cómo nos fue desde que llegó Nexor en la tienda?") y 25-11 ("mejórala, está horrible, y déjalo acá
+   como filtro… algo mucho mejor con gráficos y todo para mostrárselo a jefatura"): pestaña propia 🛍️ Tienda online
+   dentro de Performance. KPIs grandes, curva diaria con media móvil (campo dias, llega con el deploy de la página;
+   sin él la vista funciona igual con lo mensual), lo mensual de contexto, y las dos anotaciones honestas: la línea
+   "llega Valentina" (05-10) y el aviso de que el salto de octubre coincide con el Cyber. */
+function raTiendaTab(TO) {
+  if (!TO || !TO.meses || !Object.keys(TO.meses).length) return '';
+  const ms = Object.keys(TO.meses).sort();
+  const hoyI = today(), hoyM = hoyI.slice(0, 7);
+  const valM = String(TO.valentina_desde || '').slice(0, 7);
+  const valDia = (TO.valentina_desde || '').slice(8, 10) + '-' + (TO.valentina_desde || '').slice(5, 7);
+  const v = m => (TO.meses[m] || {}).venta || 0, p = m => (TO.meses[m] || {}).pedidos || 0;
+  const mesAct = hoyM, mesAnt2 = mesAnt(hoyM);
+  const diaN = +hoyI.slice(8, 10), dim = new Date(+hoyI.slice(0, 4), +hoyI.slice(5, 7), 0).getDate();
+  const vAct = v(mesAct), pAct = p(mesAct), proy = diaN ? vAct / diaN * dim : 0;
+  const pre = ms.filter(m => valM && m < valM && m !== hoyM);
+  const pPre = pre.length ? pre.reduce((t, m) => t + v(m), 0) / pre.length : 0;
+  const ritmo = diaN ? vAct / diaN : 0;
+  const sepM = pre.length ? pre[pre.length - 1] : '';   // el último mes completo antes de Valentina
+  const ritmoSep = sepM ? v(sepM) / new Date(+sepM.slice(0, 4), +sepM.slice(5, 7), 0).getDate() : 0;
+  const bajo = ritmoSep && ritmo < ritmoSep;
+  const nomMes = m => `${(MESES[+m.slice(5, 7)] || '').slice(0, 3)} ${m.slice(2, 4)}`;
+  const nomAct = (MESES[+mesAct.slice(5, 7)] || '');
+  const kV = (ico, bg, n, t2, sub, color2) => `<div class="ra-k"><div class="ra-vk"><div class="ra-ico" style="background:${bg}">${ico}</div><div style="min-width:0">
+    <div class="ra-n" style="color:var(${color2})">${n}</div><div class="ra-t">${t2}</div>${sub ? `<div class="ra-s">${sub}</div>` : ''}</div></div></div>`;
+  const hayDias = TO.dias && Object.keys(TO.dias).length;
+  /* 25-11 (Manu: "¿acá dónde veo la diferencia? no lo veo claro"): la resta hecha, en grande, con las dos
+     lecturas honestas — con octubre (que trae el Cyber) y la limpia, sin Cyber. */
+  const conVal = ms.filter(m => valM && m >= valM && m !== hoyM).map(v);
+  const pCon2 = conVal.length || proy ? (conVal.reduce((a, b) => a + b, 0) + proy) / (conVal.length + (proy ? 1 : 0)) : 0;
+  const pct = (a, b) => b ? Math.round((a / b - 1) * 100) : 0;
+  const flecha = (n, inv) => { const malo = inv ? n > 0 : n < 0;
+    return `<div class="ra-n" style="color:var(--${malo ? 'er' : 'ok'});font-size:34px">${n >= 0 ? '▲ +' : '▼ −'}${Math.abs(n)}%</div>`; };
+  const difBloque = (pPre && pCon2) ? `<div class="ra-col" style="margin-bottom:12px">
+    <div class="ra-ct">¿Cambió la venta con Valentina? <small>llegó el ${cvEsc(valDia)} · mohicano.cl con IVA</small></div>
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:18px">
+      <div>
+        <div class="ra-t">Mirando todos los meses*</div>
+        <div style="font-size:14.5px;margin:4px 0 2px">antes (${pre.map(nomMes).join('·')}) <b>${fmtM(pPre)}</b>/mes → con Valentina <b>${fmtM(pCon2)}</b>/mes</div>
+        ${flecha(pct(pCon2, pPre))}
+        <div class="ra-s">*con Valentina = ${conVal.length ? 'octubre' : ''}${conVal.length && proy ? ' + ' : ''}${proy ? nomAct + ' proyectado' : ''} · octubre incluye el Cyber: parte del salto es de la campaña, no de Valentina</div>
+      </div>
+      ${ritmoSep && proy ? `<div>
+        <div class="ra-t">Sin el efecto Cyber</div>
+        <div style="font-size:14.5px;margin:4px 0 2px">${nomAct} proyectado <b>${fmtM(proy)}</b> vs ${nomMes(sepM)} <b>${fmtM(v(sepM))}</b></div>
+        ${flecha(pct(proy, v(sepM)))}
+        <div class="ra-s">la comparación limpia: el último mes sin campaña contra este mes al ritmo de hoy</div>
+      </div>` : ''}
+    </div>
+  </div>` : '';
+  return `<section class="ra-bloque">
+    ${difBloque}
+    <div class="ra-ks ra-5">
+      ${kV('🛍️', 'var(--ac10)', fmtM(vAct), `venta de ${nomAct} a hoy`, `${fmt(pAct)} pedidos · al ritmo del mes cerraría en <b>${fmtM(proy)}</b>`, '--tx1')}
+      ${kV(bajo ? '📉' : '📈', bajo ? 'var(--er10)' : 'var(--ok10)', fmtM(ritmo), 'ritmo diario del mes', ritmoSep ? `${nomMes(sepM)}, el último mes sin Cyber, fue ${fmtM(ritmoSep)} al día` : 'venta del mes dividida por los días corridos', bajo ? '--er' : '--ok')}
+      ${kV('🗓️', 'var(--sf2)', fmtM(v(mesAnt2)), `${nomMes(mesAnt2)} completo`, mesAnt2 === '2026-10' ? 'incluye el Cyber: el salto no es solo de Valentina' : `${fmt(p(mesAnt2))} pedidos`, '--tx1')}
+      ${kV('📊', 'var(--sf2)', fmtM(pPre), 'promedio antes de Valentina', pre.length ? `${pre.map(nomMes).join(' · ')} · llegó el ${cvEsc(valDia)}` : '', '--tx1')}
+      ${kV('🎟️', 'var(--ac10)', pAct ? fmtCLP(Math.round(vAct / pAct)) : '—', 'ticket promedio del mes', pAct ? `${fmt(pAct)} pedidos en ${nomAct}` : 'sin pedidos todavía', '--ac')}
+    </div>
+    <div class="ra-g2" style="grid-template-columns:minmax(0,3fr) minmax(0,2fr)">
+      <div class="ra-col"><div class="ra-ct">Venta diaria de mohicano.cl <small>${hayDias ? 'con IVA · la línea gruesa es el promedio móvil de 7 días' : ''}</small></div>
+        ${hayDias ? '<div class="ra-chart alto"><canvas id="raTiendaDia"></canvas></div>' : '<div class="td-dim" style="padding:18px 0">La curva diaria llega con la próxima carga de la página; mientras, el mensual de al lado.</div>'}</div>
+      <div class="ra-col"><div class="ra-ct">Por mes <small>desde ${nomMes(ms[0])} · con IVA</small></div><div class="ra-chart alto"><canvas id="raTiendaMes"></canvas></div></div>
+    </div>
+    <div class="ra-pie">Fuente: ${cvEsc(TO.nota || 'pedidos de mohicano.cl (PrestaShop) con IVA')} · Valentina atiende la tienda desde el ${cvEsc(valDia)} · el peak de octubre coincide con el Cyber, no es solo efecto de Valentina · el mes en curso va parcial (a hoy).</div>
+  </section>`;
+}
+/* la línea vertical "llega Valentina" sobre la curva diaria, con el fondo del "antes" sombreado */
+const RA_TIENDA_LINEA = { id: 'raTiendaLinea',
+  beforeDatasetsDraw(ch, _a, opts) {
+    const i = opts && opts.idx; if (i == null || i <= 0) return;
+    const x = ch.scales.x.getPixelForValue(i), { top, bottom, left } = ch.chartArea, ctx = ch.ctx;
+    ctx.save(); ctx.fillStyle = 'rgba(152,162,179,.12)'; ctx.fillRect(left, top, Math.max(0, x - left), bottom - top);
+    ctx.fillStyle = 'rgba(152,162,179,.9)'; ctx.font = `600 10px ${(window.Chart && Chart.defaults.font.family) || 'sans-serif'}`;
+    ctx.textAlign = 'left'; ctx.fillText('antes', left + 4, bottom - 6); ctx.restore();
+  },
+  afterDatasetsDraw(ch, _a, opts) {
+    const i = opts && opts.idx; if (i == null || i < 0) return;
+    const x = ch.scales.x.getPixelForValue(i), { top, bottom } = ch.chartArea, ctx = ch.ctx;
+    ctx.save(); ctx.strokeStyle = '#c026d3'; ctx.setLineDash([4, 3]); ctx.lineWidth = 1.2;
+    ctx.beginPath(); ctx.moveTo(x, top); ctx.lineTo(x, bottom); ctx.stroke(); ctx.setLineDash([]);
+    ctx.fillStyle = '#c026d3'; ctx.font = `600 11px ${(window.Chart && Chart.defaults.font.family) || 'sans-serif'}`;
+    ctx.textAlign = 'left'; ctx.fillText('llega Valentina', Math.min(x + 4, ch.chartArea.right - 92), top + 10); ctx.restore();
+  } };
+function raTiendaGraficos() {
+  const TO = (RA_DATA || {}).tienda_online;
+  if (!TO || !document.getElementById('raTiendaMes')) return;
+  cargarChart().then(Chart => {
+    const nuevo = (id, cfg) => { const cv = document.getElementById(id); if (!cv) return;
+      if (GRAFICOS[id]) { try { GRAFICOS[id].destroy(); } catch (e) {} }
+      cfg.options = Object.assign({ responsive: true, maintainAspectRatio: false, animation: { duration: 300 },
+        interaction: { mode: 'index', intersect: false } }, cfg.options || {});
+      GRAFICOS[id] = new Chart(cv, cfg); };
+    const ejeP = { grid: { color: color('--bd') }, ticks: { callback: v => fmtM(v) }, beginAtZero: true };
+    const hoyM = today().slice(0, 7), valM = String(TO.valentina_desde || '').slice(0, 7);
+    const ms = Object.keys(TO.meses || {}).sort();
+    const nomMes = m => `${(MESES[+m.slice(5, 7)] || '').slice(0, 3)} ${m.slice(2, 4)}`;
+    nuevo('raTiendaMes', { type: 'bar', data: { labels: ms.map(m => nomMes(m) + (m === hoyM ? ' (a hoy)' : '')), datasets: [{
+        label: 'Venta', data: ms.map(m => (TO.meses[m] || {}).venta || 0),
+        backgroundColor: ms.map(m => m === hoyM ? rgba(color('--ok'), .45) : valM && m >= valM ? color('--ok') : color('--bd2')), borderRadius: 4 }] },
+      options: { scales: { x: { grid: { display: false } }, y: ejeP }, plugins: { legend: { display: false },
+        tooltip: { callbacks: { label: c => { const m = ms[c.dataIndex], x = TO.meses[m] || {};
+          return `${fmtCLP(x.venta || 0)} · ${fmt(x.pedidos || 0)} pedidos${m === '2026-10' ? ' · incluye el Cyber' : ''}${m === hoyM ? ' · a hoy' : ''}`; } } } } } });
+    const ds = Object.keys(TO.dias || {}).sort();
+    if (!ds.length || !document.getElementById('raTiendaDia')) return;
+    const vs = ds.map(k => (TO.dias[k] || {}).venta || 0);
+    const ma7 = vs.map((_, i) => { const w = vs.slice(Math.max(0, i - 6), i + 1); return w.reduce((a, b) => a + b, 0) / w.length; });
+    const idxVal = ds.findIndex(k => k >= (TO.valentina_desde || ''));
+    nuevo('raTiendaDia', { type: 'line', data: { labels: ds.map(k => k.slice(8, 10) + '-' + k.slice(5, 7)), datasets: [
+        { label: 'Venta del día', data: vs, borderColor: rgba(color('--ac'), .35), backgroundColor: 'transparent', borderWidth: 1.2, pointRadius: 0, tension: .2 },
+        { label: 'Promedio 7 días', data: ma7, borderColor: color('--ac'), backgroundColor: 'rgba(29,95,168,.08)', fill: true, borderWidth: 2.5, pointRadius: 0, tension: .35 }] },
+      options: { scales: { x: { grid: { display: false }, ticks: { maxTicksLimit: 12 } }, y: ejeP },
+        plugins: { raTiendaLinea: { idx: idxVal }, legend: { position: 'bottom', labels: { boxWidth: 12, font: { size: 11 } } },
+          tooltip: { callbacks: { label: c => `${c.dataset.label}: ${fmtCLP(Math.round(c.raw))}`,
+            footer: it => { const k = ds[it[0].dataIndex]; return `${fmt((TO.dias[k] || {}).pedidos || 0)} pedidos`; } } } } },
+      plugins: [RA_TIENDA_LINEA] });
+  }).catch(() => {});
+}
 function raRender() {
   const d = RA_DATA || {};
   if (d.vacio) return '<div class="cv-vacio">Calculando el primer reporte: tarda como 2 minutos. Se muestra solo cuando esté.</div>';
@@ -5954,6 +6198,21 @@ function raRender() {
   const solas = H.total ? Math.max(0, Math.round((1 - (R.total || 0) / H.total) * 100)) : null;
   const pie = `<div class="ra-pie">Fuentes: conversaciones de Nexor (sin pruebas ni el chat de la tienda; ${fmt(d.conversaciones)} con movimiento en 30 días) · aviso por WhatsApp: estado del mensaje en Nexor · correo: píxel de apertura (aproximado) y clics anotados en el CRM · Valentina: compras en mohicano.cl con el mismo celular o entrando por su link · Sofía: pedidos del ERP (bi/pedidos.json) y de la página; el RUT sale del celular.</div>`;
 
+  /* 30-11 (Mapa de Ingresos, vía la sesión PAGINA WEB): conversaciones por punto de ingreso — el código viaja
+     en el primer mensaje del link de WhatsApp ("(TT-BIO)") y Nexor lo anota como etiqueta pi-<código>. */
+  const PI = d.por_punto_ingreso ? ((d.por_punto_ingreso || {})[P] || {}) : null;
+  const piNombre = c => {
+    const fijos = { 'TT-BIO': 'bio de TikTok', 'IG-BIO': 'bio de Instagram', 'FB-BIO': 'bio de Facebook', 'WEB-MAYOR': 'botón mayorista del sitio' };
+    if (fijos[c]) return fijos[c];
+    const pre = { TT: 'TikTok', IG: 'Instagram', FB: 'Facebook', WEB: 'sitio web', GG: 'Google', YT: 'YouTube' }[String(c).split('-')[0]];
+    return pre ? `desde ${pre}` : '';
+  };
+  const piList = PI ? Object.entries(PI).filter(([, n]) => Number(n) > 0).sort((a, b) => b[1] - a[1]) : [];
+  const piTot = piList.reduce((t, [, n]) => t + Number(n), 0);
+  const piBloque = PI === null ? '' : `<div class="ra-col" style="margin-top:12px"><div class="ra-ct">Por punto de ingreso <small>por cuál link llegaron los que escribieron ${per}${piTot ? ` · ${fmt(piTot)} con código` : ''}</small></div>
+      ${piList.length ? piList.map(([c, n]) => { const nom = piNombre(c); return `<div class="ra-f"><small>${raPct(Number(n), piTot)}</small><span><b>${cvEsc(c)}</b>${nom ? ` <small>· ${cvEsc(nom)}</small>` : ''}</span><b>${fmt(Number(n))}</b></div>`; }).join('') : '<div class="td-dim">Aún sin datos: se llena cuando los links con código estén en las bios y la gente entre por ellos.</div>'}
+      ${piList.length ? '<div class="ra-pie">Solo cuenta chats cuyo primer mensaje llegó con el código del link (p. ej. "(TT-BIO)") y solo clientes nuevos: a quien ya tenía ficha no se le anota el punto de ingreso aunque entre por un link con código. Los que escriben directo tampoco salen acá.</div>' : ''}</div>`;
+
   const tabChats = `<section class="ra-bloque">
       <div class="ra-ks">
         ${kV('💬', 'var(--ac10)', fmt(H.total), `conversaciones ${per}`, `Sofía ${fmt(H.sofia)} · Valentina ${fmt(H.valentina)}`, '--tx1', ver('conversaciones', 'Conversaciones'))}
@@ -5965,6 +6224,7 @@ function raRender() {
         <div class="ra-col"><div class="ra-ct">Conversaciones iniciadas por día <small>${P === 'd30' ? 'últimos 30 días' : 'últimos 7 días'}</small></div><div class="ra-chart"><canvas id="raDias"></canvas></div></div>
         <div class="ra-col"><div class="ra-ct">A qué hora escriben <small>mensajes de clientes, 30 días</small></div><div class="ra-chart"><canvas id="raHoras"></canvas></div></div>
       </div>
+      ${piBloque}
     </section>${pie}`;
 
   const tabVentas = `<section class="ra-bloque">
@@ -6015,8 +6275,8 @@ function raRender() {
 
   return `<div class="ra-hd"><div class="segs">${seg('hoy', 'Hoy')}${seg('d7', '7 días')}${seg('d30', '30 días')}</div>
       <div class="td-dim">Al ${cvEsc(cvHora(d.generado))}${d.actualizando ? ' · actualizando…' : ''} · <button class="ra-link" data-raact>↻ Actualizar</button></div></div>
-    <div class="ra-tabs">${tab('chats', '💬 Chats')}${tab('ventas', '💵 Ventas')}${tab('casos', '🛠️ Casos')}${tab('campanas', '📣 Campañas')}</div>
-    ${{ chats: tabChats, ventas: tabVentas, casos: tabCasos, campanas: tabCampanas }[RA_TAB] || tabChats}`;
+    <div class="ra-tabs">${tab('chats', '💬 Chats')}${tab('ventas', '💵 Ventas')}${d.tienda_online && d.tienda_online.meses ? tab('tienda', '🛍️ Tienda online') : ''}${tab('casos', '🛠️ Casos')}${tab('campanas', '📣 Campañas')}</div>
+    ${{ chats: tabChats, ventas: tabVentas, tienda: raTiendaTab(d.tienda_online), casos: tabCasos, campanas: tabCampanas }[RA_TAB] || tabChats}`;
 }
 /* la campaña de despacho inmediato (29-10, Manu: "el reporte para saber cómo nos va a ir en la campaña y cómo mejorarla"):
    desde que salió, no depende del período */
@@ -6127,6 +6387,7 @@ function raGraficos() {
     barras('raForm', ks.map(t => t.slice(8, 10) + '-' + t.slice(5, 7)), [{ label: 'Formularios', data: ks.map(t => dias[t]), backgroundColor: rgba(color('--ac'), .8), borderRadius: 3 }], null, { horizontal: false, apiladas: false, leyenda: false, sufijo: ' formularios', eje: raEnteros }).catch(() => {});
   }
   raGraficosCampana(true);
+  raTiendaGraficos();
   /* tocar las cifras abre la lista con los nombres (02-11) */
   const TOCA = { 'no recibir más': 'bajas', 'lo leyeron': 'leyeron', 'respondieron': 'respondieron' };
   /* 19-11: acá nunca existió "body" (ReferenceError tragado por el try/catch del bind): estos clics no andaban */
@@ -6178,7 +6439,7 @@ function raEsperar() {
 
 /* Formularios de mini-mayoristas de mohicano.cl/mayorista (29-10, Manu: "en Conversaciones también, son los formularios que
    caen de la página para ser mayorista, bueno mini-mayoristas"): quién los tomó, si le escribió a Sofía, si pidió */
-let CV_FORM = null, CV_FORM_VER = 'sin_tomar';
+let CV_FORM = null, CV_FORM_VER = 'sin_tomar', CV_FORM_PRENDAS = 'all', CV_FORM_COMPRA = 'all';
 /* 29-10 (Manu: "debería salir en esa parte izquierda"): sección propia en el menú de Atención */
 /* Campañas (30-10, Manu: "todas estas cosas deberían verse diferentes para ver cómo nos va en cada campaña"): arriba la
    comparación entre campañas; abajo, una pestaña con el reporte de cada una. Para sumar una campaña nueva, agregarla a
@@ -6190,6 +6451,8 @@ const CAMPANAS = [
   { id: 'diario', nombre: 'Correo diario', fuente: '?campana_correo=diario' },
   /* 11-11 (Manu: "necesito el dato de la última campaña en ese dashboard como dato aparte"): 5% en 3 modelos hasta el vie 13 */
   { id: 'oferta44', nombre: 'Oferta 44 (5%)', fuente: '?campana_correo=oferta44' },
+  /* 26-11 (Manu, vía la sesión PAGINA WEB: "hay que tener el dato en el dashboard"): 5% en toda la Dolce Vita 44 con stock, hasta el vie 27-11 */
+  { id: 'blackfriday44', nombre: 'Black Friday 44', fuente: '?campana_correo=blackfriday44' },
 ];
 let CP_DATA = {}, CP_SEL = 'todas';
 /* las mismas cifras de cada campaña, para compararlas */
@@ -6229,6 +6492,7 @@ const CP_OPC = {
   despacho: {},
   diario: { titulo: 'Correo diario · despacho inmediato', sub: 'lunes a sábado 9:00, con todo el cupo libre del día; mínimo 3 días entre correos a la misma persona', correoNota: 'solo correo, sin WhatsApp; los mejores mayoristas primero', boton: 'tocaron "Pídele las tallas"' },
   oferta44: { titulo: 'Oferta 44 · 5% en 3 favoritos', sub: '4455 Riviera, 4413 Antibes (sin talla 36) y 4480 Asti, del 10 al viernes 13-11', correoNota: 'el correo salió el 11-11, solo a los que el WhatsApp no alcanzó', boton: 'tocaron "Lo quiero"' },
+  blackfriday44: { titulo: 'Black Friday 44 · 5% en toda la colección', sub: 'toda la Dolce Vita 44 con stock, hasta el viernes 27-11', correoNota: 'correo solo a los que el WhatsApp no alcanzó', boton: 'tocaron "Lo quiero"' },
 };
 /* 30-10 (Manu: "3 tarjetas, despacho inmediato, Halloween y total, con ese dinero"): cada pedido cuenta para UNA sola campaña,
    la del último aviso antes del pedido (Johanna recibió los dos avisos y su pedido salía en las dos) */
@@ -6672,11 +6936,13 @@ function cvfMetricas(fs) {
   </div>
   <div class="cvf-src">Fuente: formularios de mohicano.cl/mayorista desde el 01-08 · precio promedio $25.990 netos por prenda.</div>`;
 }
-async function cvFormularios(forzar) {
-  const n = document.getElementById('cvFormN'); if (!n) return;
+async function cvFormularios(forzar, intento = 0) {
+  const n = document.getElementById('cvFormN');
+  if (!n) { if (intento < 10) setTimeout(() => cvFormularios(forzar, intento + 1), 250); return; }   // la sección aún no estaba en pantalla
+  try {
   if (!CV_FORM || forzar) CV_FORM = await cvFetch('?formularios=1');
   const d = CV_FORM;
-  if (!d || !d.ok) { n.textContent = (d && d.mensaje) || 'no pude leerlos'; return; }
+  if (!d || !d.ok) { n.textContent = (d && d.mensaje) || 'no pude leerlos'; CV_FORM = null; return; }
   if (!Array.isArray(d.formularios)) {
     n.textContent = 'todavía no disponibles';
     const b0 = document.getElementById('cvFormBody'); if (b0) b0.innerHTML = '<div class="td-dim" style="padding:6px 0">La función que entrega los formularios todavía no está publicada en la página: Netlify no publica cambios hasta que se renueven los créditos (ciclo del 7 al 7) o se compren más. Apenas se publique, aparecen acá.</div>';
@@ -6684,18 +6950,32 @@ async function cvFormularios(forzar) {
   }
   const fs = (d.formularios || []).toSorted((a, b) => String(b.fecha).localeCompare(String(a.fecha)));
   const sin = fs.filter(f => !f.tomado);
-  n.innerHTML = `${fmt(sin.length)} sin tomar · ${fmt(fs.length)} desde agosto`;
+  n.innerHTML = `${fmt(sin.length)} sin tomar · ${fmt(fs.length)} desde agosto${d.resumen && d.resumen.compraron != null ? ` · ${fmt(d.resumen.compraron)} compraron` : ''}`;
   const body = document.getElementById('cvFormBody'); if (!body || body.hidden) return;
   /* 30-10 (Manu: "que salga de qué fecha es y si presiono, los detalles de la persona"): fecha con año y hora */
   const fF = t => { const x = String(t || ''); return `${x.slice(8, 10)}-${x.slice(5, 7)}-${x.slice(0, 4)}<div style="font-size:11px">${x.slice(11, 16)}</div>`; };
   const det = (f) => {
     const fila = (l, v) => v ? `<div style="display:grid;grid-template-columns:130px 1fr;gap:8px;padding:3px 0"><span class="td-dim">${l}</span><span>${v}</span></div>` : '';
     const wa = String(f.whatsapp || '').replace(/\D/g, '');
-    return `<div style="padding:6px 4px 10px">${fila('Nombre', cvEsc(f.nombre))}${fila('Negocio', cvEsc(f.negocio))}${fila('RUT', cvEsc(f.rut))}${fila('Correo', f.email ? `<a href="mailto:${cvEsc(f.email)}" style="color:var(--ac)">${cvEsc(f.email)}</a>` : '')}${fila('WhatsApp', wa ? `<a href="https://wa.me/${wa}" target="_blank" rel="noopener" style="color:var(--ac)">${cvEsc(f.whatsapp)}</a>` : '<span class="td-dim">no lo dejó (el formulario no lo guarda todavía)</span>')}${fila('Tipo', cvEsc(f.tipo))}${fila('Tienda física', cvEsc(f.tienda_fisica))}${fila('Cuánto compraría', cvEsc(f.cantidad))}${fila('Dónde', cvEsc([f.ciudad, f.region].filter(Boolean).join(', ')))}${fila('Web o redes', cvEsc(f.web))}${fila('Mensaje', f.mensaje ? `«${cvEsc(f.mensaje)}»` : '')}${fila('Otros', cvEsc((f.otros || []).join(' · ')))}${fila('Quiere catálogo', f.quiere_catalogo ? 'Sí' : '')}${fila('Cuenta en la tienda', `N° ${cvEsc(f.ps_id)} · ${f.aprobada ? 'aprobada como mayorista' : 'sin aprobar'}${f.activa === false ? ' · desactivada' : ''}`)}${fila('Pedidos', (f.pedidos || []).length ? cvEsc(f.pedidos.map(x => x.ref || x.id || x).join(', ')) : '')}${fila('Lo tomó', f.tomado ? cvEsc(`${f.tomado.por || ''}${f.tomado.fecha ? ' · ' + String(f.tomado.fecha).slice(0, 10) : ''}`) : '')}${fila('Nota completa', f.nota ? `<span style="white-space:pre-wrap">${cvEsc(f.nota)}</span>` : '')}</div>`;
+    return `<div style="padding:6px 4px 10px">${fila('Nombre', cvEsc(f.nombre))}${fila('Negocio', cvEsc(f.negocio))}${fila('RUT', cvEsc(f.rut))}${fila('Correo', f.email ? `<a href="mailto:${cvEsc(f.email)}" style="color:var(--ac)">${cvEsc(f.email)}</a>` : '')}${fila('WhatsApp', wa ? `<a href="https://wa.me/${wa}" target="_blank" rel="noopener" style="color:var(--ac)">${cvEsc(f.whatsapp)}</a>` : '<span class="td-dim">no lo dejó (el formulario no lo guarda todavía)</span>')}${fila('Tipo', cvEsc(f.tipo))}${fila('Tienda física', cvEsc(f.tienda_fisica))}${fila('Cuánto compraría', cvEsc(f.cantidad))}${fila('Dónde', cvEsc([f.ciudad, f.region].filter(Boolean).join(', ')))}${fila('Web o redes', cvEsc(f.web))}${fila('Mensaje', f.mensaje ? `«${cvEsc(f.mensaje)}»` : '')}${fila('Otros', cvEsc((f.otros || []).join(' · ')))}${fila('Quiere catálogo', f.quiere_catalogo ? 'Sí' : '')}${fila('Cuenta en la tienda', `N° ${cvEsc(f.ps_id)} · ${f.aprobada ? 'aprobada como mayorista' : 'sin aprobar'}${f.activa === false ? ' · desactivada' : ''}`)}${fila('Pedidos', (f.pedidos || []).length ? cvEsc(f.pedidos.map(x => x.ref || x.id || x).join(', ')) : '')}${fila('Compró en la tienda', (f.compras_tienda || []).length ? cvEsc(f.compras_tienda.map(x => [x.ref, String(x.fecha || '').slice(0, 10), x.total ? '$' + fmt(Math.round(x.total)) : ''].filter(Boolean).join(' · ')).join('  |  ')) : '')}${fila('Lo tomó', f.tomado ? cvEsc(`${f.tomado.por || ''}${f.tomado.fecha ? ' · ' + String(f.tomado.fecha).slice(0, 10) : ''}`) : '')}${fila('Nota completa', f.nota ? `<span style="white-space:pre-wrap">${cvEsc(f.nota)}</span>` : '')}</div>`;
   };
-  const xs = CV_FORM_VER === 'sin_tomar' ? sin : fs;
+  /* 27-11 (Manu, vía la sesión PAGINA WEB): filtros por cuántas prendas quieren, tomadas o no, y si lograron
+     comprar. "prendas" {min,max} y "compras_tienda" [{ref,fecha,total}] los agrega la función de la página;
+     mientras no estén publicados, los formularios caen en "Sin dato" y nadie figura con compra. */
+  const fPrendas = f => { const p = f.prendas; return p && p.min != null ? (p.min <= 12 ? '12' : p.min <= 50 ? '13' : '51') : 'nd'; };
+  const fCompro = f => (f.compras_tienda || []).length ? 'tienda' : (f.pedidos || []).length ? 'mayorista' : '';
+  const tomadas = fs.filter(f => f.tomado);
+  const base = CV_FORM_VER === 'sin_tomar' ? sin : CV_FORM_VER === 'tomadas' ? tomadas : fs;
+  const xs = base.filter(f => (CV_FORM_PRENDAS === 'all' || fPrendas(f) === CV_FORM_PRENDAS)
+    && (CV_FORM_COMPRA === 'all' || (CV_FORM_COMPRA === 'si' ? !!fCompro(f) : !fCompro(f))));
+  const nP = k => base.filter(f => fPrendas(f) === k).length;
+  const nC = si => base.filter(f => si ? !!fCompro(f) : !fCompro(f)).length;
   const tag = (t, c, b) => `<span class="cv-tag" style="color:var(${c});background:var(${b})">${t}</span>`;
-  body.innerHTML = `<div class="segs" style="margin:2px 0 8px"><button class="seg${CV_FORM_VER === 'sin_tomar' ? ' on' : ''}" data-cvfver="sin_tomar">Sin tomar (${fmt(sin.length)})</button><button class="seg${CV_FORM_VER === 'todos' ? ' on' : ''}" data-cvfver="todos">Todos (${fmt(fs.length)})</button><button class="seg${CV_FORM_VER === 'metricas' ? ' on' : ''}" data-cvfver="metricas">Resumen</button></div>
+  body.innerHTML = `<div class="segs" style="margin:2px 0 8px"><button class="seg${CV_FORM_VER === 'sin_tomar' ? ' on' : ''}" data-cvfver="sin_tomar">Sin tomar (${fmt(sin.length)})</button><button class="seg${CV_FORM_VER === 'tomadas' ? ' on' : ''}" data-cvfver="tomadas">Tomadas (${fmt(tomadas.length)})</button><button class="seg${CV_FORM_VER === 'todos' ? ' on' : ''}" data-cvfver="todos">Todas (${fmt(fs.length)})</button><button class="seg${CV_FORM_VER === 'metricas' ? ' on' : ''}" data-cvfver="metricas">Resumen</button></div>
+    ${CV_FORM_VER !== 'metricas' ? `<div style="display:flex;gap:6px 18px;flex-wrap:wrap;margin:0 0 8px;align-items:center">
+      <span class="td-dim" style="font-size:11px">Prendas</span><div class="segs">${[['all', 'Todas', base.length], ['12', 'El mínimo (12)', nP('12')], ['13', '13 a 50', nP('13')], ['51', '51 o más', nP('51')], ['nd', 'Sin dato', nP('nd')]].map(([k, l, n2]) => `<button class="seg${CV_FORM_PRENDAS === k ? ' on' : ''}" data-cvfp="${k}">${l} (${fmt(n2)})</button>`).join('')}</div>
+      <span class="td-dim" style="font-size:11px">Compra</span><div class="segs">${[['all', 'Todas', base.length], ['si', '🛍 Compraron', nC(true)], ['no', 'Sin compra', nC(false)]].map(([k, l, n2]) => `<button class="seg${CV_FORM_COMPRA === k ? ' on' : ''}" data-cvfc="${k}">${l} (${fmt(n2)})</button>`).join('')}</div>
+    </div>` : ''}
     ${CV_FORM_VER === 'metricas' ? cvfMetricas(fs) : xs.length ? `<div style="overflow-x:auto"><table class="cv-ft"><thead><tr><th>Fecha</th><th>Quién</th><th>Dónde · cuánto</th><th>Estado</th></tr></thead><tbody>${xs.map(f => {
       const wa = String(f.whatsapp || '').replace(/\D/g, '');
       const lead = f.lead && (f.lead.id || f.lead);
@@ -6704,10 +6984,12 @@ async function cvFormularios(forzar) {
         <td class="td-dim">${fF(f.fecha)}</td>
         <td><b>${cvEsc(f.nombre || '—')}</b>${f.negocio ? `<div class="td-dim">${cvEsc(f.negocio)}</div>` : ''}${f.mensaje ? `<div class="td-dim">«${cvEsc(String(f.mensaje).slice(0, 120))}»</div>` : ''}</td>
         <td class="td-dim">${cvEsc([f.ciudad, f.region].filter(Boolean).join(', ') || '—')}${f.cantidad ? `<div>${cvEsc(f.cantidad)}</div>` : ''}${f.tienda_fisica ? `<div>Tienda física: ${cvEsc(f.tienda_fisica)}</div>` : ''}</td>
-        <td>${f.tomado ? tag('Tomado por ' + cvEsc(String(f.tomado.por || '').split('@')[0]), '--ac', '--ac10') : tag('Sin tomar', '--er', '--er10')}${f.aprobada ? tag('Aprobada', '--ok', '--ok10') : ''}${lead ? tag('Le escribió a ' + cvEsc(f.lead.agente || 'Sofía'), '--ok', '--ok10') : ''}${(f.pedidos || []).length ? tag('Hizo pedido', '--ok', '--ok10') : ''}${!wa ? tag('Sin WhatsApp en el formulario', '--tx3', '--sf2') : ''}<div style="margin-top:5px">${!f.tomado ? `<button class="cv-fbtn pri" data-cvftomar="${f.ps_id}">🙋 Lo tomo yo</button>` : ''}${lead ? `<button class="cv-fbtn" data-cvfconv="${cvEsc(lead)}">Ver conversación</button>` : ''}${wa ? `<a class="cv-fbtn" href="https://wa.me/${wa}?text=${saludo}" target="_blank" rel="noopener">WhatsApp</a>` : ''}${f.email ? `<a class="cv-fbtn" href="mailto:${cvEsc(f.email)}?subject=${encodeURIComponent('Tu solicitud mayorista en Mohicano Jeans')}">Correo</a>` : ''}</div></td>
-      </tr>`; }).join('')}</tbody></table></div>` : '<div class="td-dim">No hay formularios sin tomar</div>'}
+        <td>${f.tomado ? tag('Tomado por ' + cvEsc(String(f.tomado.por || '').split('@')[0]), '--ac', '--ac10') : tag('Sin tomar', '--er', '--er10')}${f.aprobada ? tag('Aprobada', '--ok', '--ok10') : ''}${lead ? tag('Le escribió a ' + cvEsc(f.lead.agente || 'Sofía'), '--ok', '--ok10') : ''}${(f.pedidos || []).length ? tag('Hizo pedido', '--ok', '--ok10') : ''}${(cps => { if (!cps.length) return ''; const u2 = cps.toSorted((a, c) => String(c.fecha || '').localeCompare(String(a.fecha || '')))[0]; return tag(`🛍 Compró${u2.total ? ' $' + fmt(Math.round(u2.total)) : ''}${u2.fecha ? ' · ' + String(u2.fecha).slice(8, 10) + '-' + String(u2.fecha).slice(5, 7) : ''}${cps.length > 1 ? ' ×' + cps.length : ''}`, '--ok', '--ok10'); })(f.compras_tienda || [])}${!wa ? tag('Sin WhatsApp en el formulario', '--tx3', '--sf2') : ''}<div style="margin-top:5px">${!f.tomado ? `<button class="cv-fbtn pri" data-cvftomar="${f.ps_id}">🙋 Lo tomo yo</button>` : ''}${lead ? `<button class="cv-fbtn" data-cvfconv="${cvEsc(lead)}">Ver conversación</button>` : ''}${wa ? `<a class="cv-fbtn" href="https://wa.me/${wa}?text=${saludo}" target="_blank" rel="noopener">WhatsApp</a>` : ''}${f.email ? `<a class="cv-fbtn" href="mailto:${cvEsc(f.email)}?subject=${encodeURIComponent('Tu solicitud mayorista en Mohicano Jeans')}">Correo</a>` : ''}</div></td>
+      </tr>`; }).join('')}</tbody></table></div>` : '<div class="td-dim">Ningún formulario calza con esos filtros.</div>'}
     <div class="td-dim" style="font-size:11px;margin-top:8px">Fuente: las cuentas que crea el formulario de mohicano.cl/mayorista (PrestaShop). El WhatsApp y las otras respuestas llegan cuando el módulo nuevo las deje disponibles; "Le escribió" = tiene conversación con Sofía o Valentina por su celular o correo.</div>`;
   body.querySelectorAll('[data-cvfver]').forEach(b => b.addEventListener('click', () => { CV_FORM_VER = b.dataset.cvfver; cvFormularios(); }));
+  body.querySelectorAll('[data-cvfp]').forEach(b => b.addEventListener('click', () => { CV_FORM_PRENDAS = b.dataset.cvfp; cvFormularios(); }));
+  body.querySelectorAll('[data-cvfc]').forEach(b => b.addEventListener('click', () => { CV_FORM_COMPRA = b.dataset.cvfc; cvFormularios(); }));
   /* 30-10 (Manu: "que salga una ventana emergente, no abajo de cada formulario") */
   body.querySelectorAll('[data-cvfdet]').forEach(r => r.addEventListener('click', (e) => {
     if (e.target.closest('button,a')) return;
@@ -6734,6 +7016,7 @@ async function cvFormularios(forzar) {
     if (!r.ok) { b.disabled = false; b.textContent = '🙋 Lo tomo yo'; alert(r.mensaje || 'No se pudo.'); return; }
     cvFormularios(true);
   }));
+  } catch (e) { n.textContent = 'falló al armar la lista: ' + (e && e.message || e); CV_FORM = null; }
 }
 
 /* Reporte de la campaña de despacho inmediato, abajo de la bandeja (28-10, Manu: "a cuántos les llegó el mensaje y el correo,
@@ -7168,7 +7451,7 @@ function buildFtMap(ft) {
     m[a].pend   += Math.max(0, r.saldo||0);   // cortado que todavía NO llega a bodega
     const et = getEtapa(r);
     // Guardar cada OC individual para mostrar en filas expandibles
-    m[a].ocs.push({ oc: (r.corte||'').trim(), unidades: r.proceso||0, saldo: r.saldo||0, programa: r.programa||0, etapa: et });
+    m[a].ocs.push({ oc: (r.corte||'').trim(), fecha: r.fecha||'', unidades: r.proceso||0, saldo: r.saldo||0, programa: r.programa||0, etapa: et });
     /* Programado y todavía sin cortar (Manu, 23-10-2026: "que me diga programado para apurar el corte"): órdenes de
        producción con programa y nada cortado. Solo las de los últimos 180 días: las más viejas quedaron sin hacerse
        (el 23-10 había de marzo de 2025). Las muestras y los sets no cuentan, ni las de menos de 10 prendas: son muestras
@@ -7783,14 +8066,14 @@ async function secPVC() {
   <div class="tbl-card">
     <div class="tbl-head xl-head" style="gap:8px">
       <div class="xl-izq"><div class="card-ttl" style="margin:0">Pedido vs Corte — una fila por artículo</div></div>
-      ${btnExcel()}
+      ${btnExcel('pvcExcel', 'Baja a Excel lo que estás viendo, con la foto de cada artículo (tarda unos segundos)')}
     </div>
     <div class="tbl-scroll">
       <!-- Ordenable desde los encabezados (Manu, 02-11-2026: "no tengo los filtros en los encabezados para ver de mayor a
            menor"): planOrdenable con el data-v de cada celda. Sin tocar nada queda el orden de siempre (lo que más falta
            primero); al cambiar de temporada o de Magic se vuelve a aplicar el orden elegido. El total vive en #pvcTot. -->
       <table id="pvcTable">
-        <thead><tr><th data-ord="t">Artículo</th><th class="r" data-ord="n">Pedido</th><th class="r" data-ord="n" title="Ya despachado">Desp.</th><th class="r" data-ord="n" title="Lo que se debe de verdad: pedido − despachado − lo que ya está en cajas, igual que los pendientes de Adecom">Saldo</th><th class="r" data-ord="n" title="Stock libre en San Gerardo: sin las prendas que ya están en cajas. Un stock negativo cuenta como 0">Stock</th><th class="r" data-ord="n" title="Lo que viene de las órdenes que ya partieron: cortado que aún no llega a bodega, más lo que a esas órdenes les falta cortar">En prod.</th><th class="r" data-ord="n" title="Stock + En producción − Saldo pendiente (negativo = hay que cortar)">Dif.</th><th style="text-align:center" data-ord="n" title="Ordena por lo que falta cortar">Estado</th><th data-ord="t">EX</th><th class="r" data-ord="n" title="Saldo del modelo EX">Cant.</th><th data-ord="t">Dónde</th></tr></thead>
+        <thead><tr><th data-ord="t">Artículo</th><th class="r" data-ord="n">Pedido</th><th class="r" data-ord="n" title="Ya despachado">Desp.</th><th class="r" data-ord="n" title="Lo que se debe de verdad: pedido − despachado − lo que ya está en cajas, igual que los pendientes de Adecom">Saldo</th><th class="r" data-ord="n" title="Stock libre en San Gerardo: sin las prendas que ya están en cajas. Un stock negativo cuenta como 0">Stock</th><th class="r" data-ord="n" title="Lo que viene de las órdenes que ya partieron: cortado que aún no llega a bodega, más lo que a esas órdenes les falta cortar">En prod.</th><th class="r" data-ord="n" data-xl-sem title="Stock + En producción − Saldo pendiente (negativo = hay que cortar)">Dif.</th><th style="text-align:center" data-ord="n" title="Ordena por lo que falta cortar">Estado</th><th data-ord="t">EX</th><th class="r" data-ord="n" title="Saldo del modelo EX">Cant.</th><th data-ord="t">Dónde</th></tr></thead>
         <tbody id="pvcBody" class="tbl-compacta">${buildPVCRows(defT, ftMap, exMap)}</tbody>
         <tbody id="pvcTot" class="tbl-compacta"></tbody>
       </table>
@@ -9782,7 +10065,7 @@ function caCatalogoHtml(clientes, conPrecios = true) {
   };
   return `<!doctype html><html lang="es"><head><meta charset="utf-8"><title>Minicatálogo T${CA.T} · Mohicano Jeans</title><meta name="viewport" content="width=device-width,initial-scale=1">
   <style>
-  @page{margin:12mm}   /* el papel lo pone la impresora: carta o A4 (Manu, 03-11-2026) */
+  @page{size:letter;margin:12mm}   /* carta explícita: el A4 por defecto del diálogo hacía reclamar a la Canon y cortaba el borde (Manu, 24-11-2026) */
   body{margin:0;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;color:#1b2233;background:#f4f5f8}
   .mc-barra{position:sticky;top:0;z-index:2;background:#fff;border-bottom:1px solid #e1e4ea;padding:10px 16px;display:flex;gap:12px;align-items:center;font-size:13px;color:#5e6675}
   .mc-barra button{padding:7px 14px;border-radius:8px;border:0;background:#4f46e5;color:#fff;font-weight:700;cursor:pointer;font-size:13px}
@@ -12248,12 +12531,16 @@ const xlNumero = s => {
 };
 const xlCelda = c => {
   const ls = String(c.innerText ?? c.textContent ?? '').split('\n').map(s => s.replace(/\s+/g, ' ').trim()).filter(Boolean);
-  if (!ls.length || (ls.length === 1 && /^[—–-]$/.test(ls[0]))) return '';   // "—" es que no hay nada
+  /* null = celda de verdad vacía (no el texto ''): con texto vacío Excel trataba la columna entera como letras
+     y el menú ofrecía "Ordenar de A a Z" en vez de "de menor a mayor" (Pato, 25-11) */
+  if (!ls.length || (ls.length === 1 && /^[—–✓-]$/.test(ls[0]))) return null;   /* "—" es que no hay nada; "✓" (etapa ya
+     pasada en Trazabilidad, meta cumplida en el Plan) también va vacío: mezclado con números la columna entera se
+     volvía texto y Excel ofrecía "Ordenar de A a Z" en vez de "de menor a mayor" (Manu, 26-11, por Trazabilidad) */
   const n = xlNumero(ls[0]);
   return n != null ? n : ls.join(' · ');
 };
 function xlFilas(t) {
-  const enc = [...(t.tHead?.rows[t.tHead.rows.length - 1]?.cells || [])].filter(th => !th.hasAttribute('data-xl-no')).map(th => String(xlCelda(th)).replace(/\s*[↕▲▼]$/, ''));
+  const enc = [...(t.tHead?.rows[t.tHead.rows.length - 1]?.cells || [])].filter(th => !th.hasAttribute('data-xl-no')).map(th => String(xlCelda(th) ?? '').replace(/\s*[↕▲▼]$/, ''));
   const filas = [];
   for (const tr of (t.tBodies[0]?.rows || [])) {
     if (!tr.getClientRects().length) continue;                                                     // la esconde un filtro
@@ -12272,6 +12559,14 @@ function excelDeTablas(btn) {
     const filas = xlFilas(t);
     if (filas.length < 2) continue;
     const hoja = XLSX.utils.aoa_to_sheet(filas);
+    /* 25-11 (Manu, por el Pedido vs Corte: "cuando esté en negativo o sea que falte por cortar me salga en rojo, y
+       en positivo o sea que tenemos que ofrecer en verde"): columnas con data-xl-sem en el th van semáforo */
+    const sem = [...(t.tHead?.rows[t.tHead.rows.length - 1]?.cells || [])].filter(th => !th.hasAttribute('data-xl-no'))
+      .map((th, i) => th.hasAttribute('data-xl-sem') ? i : -1).filter(i => i >= 0);
+    for (const c of sem) for (let r = 1; r < filas.length; r++) {
+      const cel = hoja[XLSX.utils.encode_cell({ r, c })];
+      if (cel && cel.t === 'n' && cel.v) cel.s = { font: { color: { rgb: cel.v < 0 ? 'FFB42318' : 'FF067647' }, bold: true } };
+    }
     hoja['!autofilter'] = { ref: XLSX.utils.encode_range({ s: { r: 0, c: 0 }, e: { r: filas.length - 1, c: filas[0].length - 1 } }) };
     hoja['!cols'] = filas[0].map((_, c) => ({ wch: Math.min(48, Math.max(8, ...filas.slice(0, 200).map(f => String(f[c] ?? '').length + 2))) }));
     const base = (t.closest('.tbl-card')?.querySelector('.card-ttl')?.textContent || 'Datos').split(/ — | · /)[0].replace(/[\\/?*[\]:]/g, ' ').trim().slice(0, 28) || 'Datos';
@@ -12286,6 +12581,86 @@ function excelDeTablas(btn) {
 }
 document.addEventListener('click', e => { const b = e.target.closest && e.target.closest('[data-xl]'); if (b) excelDeTablas(b); });
 
+/* ── Excel con fotos (Pedido vs Corte) ──────────────────────────
+   25-11 (Manu: "¿en ese excel podrían ir asociadas imágenes?"): la miniatura de cada artículo incrustada en el
+   archivo. SheetJS no sabe incrustar imágenes, así que SOLO este Excel se arma con ExcelJS (local, CDN de
+   respaldo); se baja la foto de cada fila visible y el archivo queda más pesado y tarda unos segundos. */
+let EXCELJS = null;
+const cargarExcelJS = () => EXCELJS || (EXCELJS = new Promise((ok, mal) => {
+  if (window.ExcelJS) return ok(window.ExcelJS);
+  const cdn = () => {
+    const sc = document.createElement('script');
+    sc.integrity = 'sha384-Pqp51FUN2/qzfxZxBCtF0stpc9ONI6MYZpVqmo8m20SoaQCzf+arZvACkLkirlPz'; sc.crossOrigin = 'anonymous';
+    sc.src = 'https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js';
+    sc.onload = () => ok(window.ExcelJS);
+    sc.onerror = () => { EXCELJS = null; mal(new Error('no se pudo cargar el generador de Excel con fotos')); };
+    document.head.appendChild(sc);
+  };
+  const sc = document.createElement('script');
+  sc.src = 'lib/exceljs.min.js?v=440';
+  sc.onload = () => ok(window.ExcelJS);
+  sc.onerror = cdn;
+  document.head.appendChild(sc);
+}));
+async function pvcExcelFotos(btn) {
+  const tb = document.getElementById('pvcBody'), t = tb && tb.closest('table');
+  if (!t) return;
+  const txt0 = btn.textContent;
+  btn.disabled = true; btn.textContent = 'Armando con fotos…';
+  try {
+    const EJ = await cargarExcelJS();
+    const ths = [...t.tHead.rows[t.tHead.rows.length - 1].cells].filter(th => !th.hasAttribute('data-xl-no'));
+    const enc = ths.map(th => String(xlCelda(th) ?? '').replace(/\s*[↕▲▼]$/, ''));
+    const semIdx = ths.map((th, i) => th.hasAttribute('data-xl-sem') ? i : -1).filter(i => i >= 0);
+    const filas = [];
+    for (const tr of tb.rows) {
+      if (!tr.getClientRects().length) continue;
+      if (tr.cells.length === 1) continue;
+      filas.push({ vals: [...tr.cells].filter(td => !td.hasAttribute('data-xl-no')).map(xlCelda),
+                   foto: tr.cells[0].querySelector('img.art-thumb')?.currentSrc || '' });
+    }
+    if (!filas.length) { alert('No hay filas para bajar con los filtros que elegiste.'); return; }
+    const wb = new EJ.Workbook();
+    const ws = wb.addWorksheet('Pedido vs Corte');
+    ws.columns = [{ width: 7 }, ...enc.map((h, c) => ({ width: Math.min(44, Math.max(9, ...[h, ...filas.slice(0, 200).map(f => String(f.vals[c] ?? ''))].map(s => s.length + 2))) }))];
+    const cab = ws.addRow(['Foto', ...enc]);
+    cab.font = { bold: true };
+    cab.alignment = { vertical: 'middle' };
+    for (const f of filas) ws.addRow(['', ...f.vals]);
+    ws.autoFilter = { from: { row: 1, column: 1 }, to: { row: filas.length + 1, column: enc.length + 1 } };
+    ws.views = [{ state: 'frozen', ySplit: 1 }];
+    for (const c of semIdx) for (let r = 0; r < filas.length; r++) {
+      const v = filas[r].vals[c];
+      if (typeof v === 'number' && v) ws.getCell(r + 2, c + 2).font = { bold: true, color: { argb: v < 0 ? 'FFB42318' : 'FF067647' } };
+    }
+    // las fotos: una sola descarga por imagen aunque se repita en varias filas
+    const unicos = new Map();
+    for (const f of filas) if (f.foto && !unicos.has(f.foto)) unicos.set(f.foto, null);
+    await Promise.all([...unicos.keys()].map(async u => {
+      try { const r = await fetch(u); if (r.ok) unicos.set(u, await r.arrayBuffer()); } catch (e) {}
+    }));
+    const ids = new Map();
+    for (const [u, buf] of unicos) if (buf) ids.set(u, wb.addImage({ buffer: buf, extension: 'jpeg' }));
+    filas.forEach((f, r) => {
+      ws.getRow(r + 2).height = 42;
+      ws.getRow(r + 2).alignment = { vertical: 'middle' };
+      const id = ids.get(f.foto);
+      if (id != null) ws.addImage(id, { tl: { col: 0.15, row: r + 1.08 }, ext: { width: 36, height: 48 }, editAs: 'oneCell' });
+    });
+    const buf = await wb.xlsx.writeBuffer();
+    const d = new Date();
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
+    a.download = `Pedido vs Corte con fotos ${String(d.getDate()).padStart(2, '0')}-${String(d.getMonth() + 1).padStart(2, '0')}-${d.getFullYear()}.xlsx`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 30000);
+  } catch (e) {
+    alert('No se pudo armar el Excel con fotos. Revisa la conexión y vuelve a intentar.');
+  } finally {
+    btn.disabled = false; btn.textContent = txt0;
+  }
+}
+
 /* ── GRÁFICOS ───────────────────────────────────────────────── */
 /* Gráficos para decidir rápido (Manu, 23-10-2026: "gráficos en cada sección, que sean interactivos"). Chart.js se carga
    solo la primera vez que una sección lo necesita; pasar el mouse muestra el número y tocar una barra abre o filtra. */
@@ -12294,13 +12669,23 @@ const GRAFICOS = {};   // id del canvas → gráfico: se actualiza en vez de reh
 const color = v => getComputedStyle(document.documentElement).getPropertyValue(v).trim() || '#98a2b3';
 const rgba = (hex, a) => { const h = String(hex).replace('#', ''), n = parseInt(h.length === 3 ? [...h].map(x => x + x).join('') : h, 16);
   return isNaN(n) ? hex : `rgba(${n >> 16 & 255},${n >> 8 & 255},${n & 255},${a})`; };
+/* Primero la copia local (lib/) y el CDN solo de respaldo: con el CDN solo, cualquier corte o extensión que lo
+   bloquee dejaba los recuadros de gráficos en blanco sin aviso (Manu, 24-11-2026: "no aparecen nada"). */
 const cargarChart = () => CHART_JS || (CHART_JS = new Promise((ok, mal) => {
   if (window.Chart) return ok(window.Chart);
+  const listo = () => { const C = window.Chart; C.defaults.font.family = getComputedStyle(document.body).fontFamily; C.defaults.color = color('--tx2'); ok(C); };
+  const cdn = () => {
+    const sc = document.createElement('script');
+    sc.integrity = 'sha384-bs/nf9FbdNouRbMiFcrcZfLXYPKiPaGVGplVbv7dLGECccEXDW+S3zjqSKR5ZEaD'; sc.crossOrigin = 'anonymous';
+    sc.src = 'https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js';
+    sc.onload = listo;
+    sc.onerror = () => { CHART_JS = null; mal(new Error('no se pudo cargar la librería de gráficos')); };
+    document.head.appendChild(sc);
+  };
   const sc = document.createElement('script');
-  sc.integrity = 'sha384-bs/nf9FbdNouRbMiFcrcZfLXYPKiPaGVGplVbv7dLGECccEXDW+S3zjqSKR5ZEaD'; sc.crossOrigin = 'anonymous';
-  sc.src = 'https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js';
-  sc.onload = () => { const C = window.Chart; C.defaults.font.family = getComputedStyle(document.body).fontFamily; C.defaults.color = color('--tx2'); ok(C); };
-  sc.onerror = () => { CHART_JS = null; mal(new Error('no se pudo cargar la librería de gráficos')); };
+  sc.src = 'lib/chart.umd.min.js?v=441';
+  sc.onload = listo;
+  sc.onerror = cdn;
   document.head.appendChild(sc);
 }));
 function cerrarGraficos() { for (const k of Object.keys(GRAFICOS)) { try { GRAFICOS[k].destroy(); } catch (e) {} delete GRAFICOS[k]; } }
@@ -12670,6 +13055,35 @@ function dcMolde() {
   if (cti) cti.dataset.ti = tiro ? tiro[0] : '';
   poner('dck-bota-val', bota ? dcCap(bota[0]) : '—'); poner('dck-bota-sub', bota ? `${pct(bota[1])}% de lo pedido · ${fmt(bota[1])} unidades` : 'sin bota registrada');
   poner('dck-tiro-val', tiro ? dcCap(tiro[0]) : '—'); poner('dck-tiro-sub', tiro ? `${pct(tiro[1])}% de lo pedido · ${fmt(tiro[1])} unidades` : 'sin tiro registrado');
+  /* Ranking por tipo de bota (Manu, 27-11: "la idea es que ese dato esté en el dashboard en la parte de pedidos,
+     detalle pedido por color"): temporada, búsqueda y tiro aplicados pero SIN el filtro Bota — con él, el ranking
+     quedaría de una sola fila; el filtro solo marca la suya (mismo criterio que los botones Ver de Deudas). */
+  const rb = document.getElementById('dcRankBody');
+  if (rb) {
+    const q = (document.getElementById('dcSearch')?.value || '').trim().toLowerCase();
+    const tiroSel = document.querySelector('#dcTiroSegs .seg.on')?.dataset.ti || 'all';
+    const botaSel = document.querySelector('#dcBotaSegs .seg.on')?.dataset.b || 'all';
+    const todos = [...document.querySelectorAll('#dcBody tr[data-expandable]')].filter(r =>
+      (!q || (r.dataset.base || '').toLowerCase().includes(q)) && (tiroSel === 'all' || r.dataset.tiro === tiroSel));
+    const m = {};
+    for (const r of todos) {
+      const b = r.dataset.bota || 'sin tipo';
+      (m[b] = m[b] || { u: 0, n: 0, top: null }).u += u(r); m[b].n++;
+      if (!m[b].top || u(r) > u(m[b].top)) m[b].top = r;
+    }
+    const es = Object.entries(m).sort((a, c) => c[1].u - a[1].u);
+    const totR = es.reduce((s, [, x]) => s + x.u, 0), maxU = es.length ? es[0][1].u : 0;
+    rb.innerHTML = es.map(([b, x]) => `<tr data-rkb="${b}" style="cursor:pointer${botaSel === b ? ';background:#EAF1F8;font-weight:700' : ''}" title="Dejar solo los modelos ${dcCap(b)}">
+      <td style="font-weight:600">${dcCap(b)}</td>
+      <td data-xl-no style="min-width:90px"><div style="height:8px;border-radius:4px;background:var(--ac);width:${maxU ? Math.max(3, Math.round(x.u / maxU * 100)) : 0}%"></div></td>
+      <td class="r td-num">${fmt(x.n)}</td>
+      <td class="r td-num">${fmt(x.u)}</td>
+      <td class="r td-dim">${totR ? Math.round(x.u / totR * 100) : 0}%</td>
+      <td class="td-dim">${x.top ? `<span class="td-code">${x.top.dataset.base}</span> con ${fmt(u(x.top))}` : '—'}</td>
+    </tr>`).join('');
+    const sub = document.getElementById('dcRankSub');
+    if (sub) sub.textContent = `Unidades pedidas por tipo en la T${t}${tiroSel !== 'all' ? ' · tiro ' + dcCap(tiroSel) : ''}${q ? ` · buscando "${q}"` : ''}`;
+  }
   const card = document.getElementById('dcGrafCard');
   if (!card) return;
   const xs = rows.toSorted((a, b) => u(b) - u(a)).slice(0, 15);
@@ -13049,6 +13463,15 @@ document.getElementById('guia')?.addEventListener('click', e => {
 let IR_TOCAR = null;
 function irA(sec, ttl, tocar) { IR_TOCAR = sec ? { sec, tocar: tocar || null } : null; go(sec, ttl); }
 
+/* Rehacer la MISMA sección por un filtro (temporada, Magic, comparables): el scroll
+   se guarda y se repone al terminar, para no saltar arriba (Manu, 26-11). */
+async function goQuieto(secId, title) {
+  const y = window.scrollY;
+  await go(secId, title);
+  const reponer = () => window.scrollTo(0, y);
+  requestAnimationFrame(reponer);
+  setTimeout(reponer, 150);
+}
 async function go(secId, title) {
   if (!secPermitida(secId)) return;
   const seq = ++_goSeq;
@@ -13233,6 +13656,13 @@ function bindContent(secId) {
       document.querySelectorAll(`#${id} .seg`).forEach(x => x.classList.remove('on'));
       b.classList.add('on'); applyDcSearch();
     })));
+    // El ranking por tipo: tocar una fila aplica (o suelta) el filtro Bota de esa fila
+    document.getElementById('dcRankBody')?.addEventListener('click', e => {
+      const tr = e.target.closest('tr[data-rkb]');
+      if (!tr) return;
+      const cur = document.querySelector('#dcBotaSegs .seg.on')?.dataset.b || 'all';
+      document.querySelector(`#dcBotaSegs .seg[data-b="${cur === tr.dataset.rkb ? 'all' : tr.dataset.rkb}"]`)?.click();
+    });
 
     /* La pestania de aqui tambien manda: si alguien se mueve a la 45 en Detalle, el
        Resumen y el Top 10 la van a mostrar cuando los abra. */
@@ -14132,7 +14562,7 @@ function bindContent(secId) {
     document.querySelectorAll('#vdTempSegs .seg').forEach(b => b.addEventListener('click', () => {
       if (b.dataset.t === TEMP_SEL) return;
       TEMP_SEL = b.dataset.t;
-      go('venta-despacho', 'Venta vs Despacho');
+      goQuieto('venta-despacho', 'Venta vs Despacho');
     }));
     ['vdAvanceSegs', 'vdTermSegs', 'vdCajaSegs'].forEach(id => document.querySelectorAll(`#${id} .seg`).forEach(b => b.addEventListener('click', () => {
       document.querySelectorAll(`#${id} .seg`).forEach(x => x.classList.remove('on'));
@@ -14813,18 +15243,18 @@ function bindContent(secId) {
   document.querySelectorAll('#resTempSegs .seg').forEach(b => b.addEventListener('click', () => {
     if (b.dataset.t === TEMP_SEL) return;
     TEMP_SEL = b.dataset.t;
-    go('resumen', 'Resumen General');
+    goQuieto('resumen', 'Resumen General');
   }));
   document.querySelectorAll('#t10TempSegs .seg').forEach(b => b.addEventListener('click', () => {
     if (b.dataset.t === TEMP_SEL) return;
     TEMP_SEL = b.dataset.t;
-    go('top10', 'Top 10 Pedidos');
+    goQuieto('top10', 'Top 10 Pedidos');
   }));
   document.querySelectorAll('#t10NSegs .seg').forEach(b => b.addEventListener('click', () => {   // cuántos clientes ver
     const n = b.dataset.n === 'todos' ? 'todos' : +b.dataset.n;
     if (n === T10_N) return;
     T10_N = n;
-    go('top10', 'Top 10 Pedidos');
+    goQuieto('top10', 'Top 10 Pedidos');
   }));
   // Top 10: tabla ordenable, tarjetas que la ordenan, el gráfico y cada cliente lleva a sus pedidos
   if (secId === 'top10' && document.getElementById('t10Body')) {
@@ -14891,11 +15321,13 @@ function bindContent(secId) {
     const filas = [...document.querySelectorAll('#ddBody tr[data-k]')];
     let fVer = document.querySelector('#ddSegs .seg.on')?.dataset.f ?? 'venc';
     const poner = (id, txt) => { const el = document.getElementById(id); if (el) el.textContent = txt; };
-    const tarjetas = rs => {
+    /* 25-11 (Manu: "los filtros no me cambian el dato en la tarjeta"): las tarjetas siguen TAMBIÉN al filtro Ver
+       (rs = lo visible); las cuentas de los botones Ver van sobre el alcance sin ese filtro (rsSeg), como en Inactivos */
+    const tarjetas = (rs, rsSeg) => {
       const r = ddResumen(rs.map(tr => DD[tr.dataset.k]));
       for (const k of ['venc', 'v90', 'aldia', 'bloq']) { poner(`dk-${k}-val`, r[k][0]); poner(`dk-${k}-sub`, r[k][1]); }
       document.querySelectorAll('#ddSegs .seg').forEach(b => { const k = b.dataset.f, el = b.querySelector('.db-n');
-        if (el) el.textContent = k ? rs.filter(tr => tr.dataset.f.includes(` ${k} `)).length : rs.length; });
+        if (el) el.textContent = k ? rsSeg.filter(tr => tr.dataset.f.includes(` ${k} `)).length : rsSeg.length; });
     };
     const filtrar = () => {
       const q = rvSinTilde((document.getElementById('ddSearch')?.value || '').trim().toLowerCase());
@@ -14911,7 +15343,7 @@ function bindContent(secId) {
           for (const i of [4, 5, 6, 7, 8, 9, 10, 11]) { const s = vis.reduce((a, tr) => a + (Number(tr.children[i]?.dataset.v) || 0), 0);
             const celda = tot.querySelector(`[data-c="${i}"]`); if (celda) celda.textContent = s ? fmtCLP(s) : '—'; }
           const nn = tot.querySelector('[data-c="n"]'); if (nn) nn.textContent = `Total · ${fmt(vis.length)} a la vista`; } }
-      tarjetas(enAlcance);
+      tarjetas(filas.filter(tr => visibles.has(tr)), enAlcance);
       ddGrafico(filas.filter(tr => visibles.has(tr)));
       return visibles.size;
     };
@@ -15138,14 +15570,14 @@ function bindContent(secId) {
     }));
     document.getElementById('campTemp')?.addEventListener('change', e => {
       campElegir(e.target.value, []);                    // las comparables se recalculan para la nueva
-      go('campana', 'Campaña');
+      goQuieto('campana', 'Campaña');
     });
     // Con o sin Magic World: vale para las dos pestañas y sus Excel, así que se arma todo de nuevo
     document.querySelectorAll('#campMagicSegs .seg').forEach(b => b.addEventListener('click', () => {
       const sin = b.dataset.mg === 'sin';
       if (sin === CAMP_SIN_MAGIC) return;
       CAMP_SIN_MAGIC = sin;
-      go('campana', 'Campaña');
+      goQuieto('campana', 'Campaña');
     }));
     document.querySelectorAll('#campCmpSegs .seg').forEach(b => b.addEventListener('click', () => {
       const t = b.dataset.t;
@@ -15158,7 +15590,7 @@ function bindContent(secId) {
         b.classList.toggle('on', cmp.includes(t));
         document.getElementById('campDesc').textContent = campDesc();
         pintarPlan();
-      } else go('campana', 'Campaña');
+      } else goQuieto('campana', 'Campaña');
     }));
   }
 
@@ -15354,7 +15786,7 @@ function bindContent(secId) {
         } catch (e) { est.textContent = 'No se pudo guardar: falta crear la tabla en Supabase (sql/observaciones_kennedy.sql) o no hay permiso'; }
         btn.disabled = false;
       };
-      if (btn) {   // bodega entra solo a mirar: no hay formulario que conectar
+      if (btn) {   // 24-11: bodega también escribe (antes entraba solo a mirar)
         btn.addEventListener('click', guardarObsK);
         txt.addEventListener('keydown', e => {
           if (e.key !== 'Enter' || e.shiftKey) return;
@@ -16015,27 +16447,39 @@ function bindContent(secId) {
       if (m === 'all')   return true;
       if (m === 'bloq')  return row.dataset.motivo === 'bloqueado';
       if (m === 'nobloq') return row.dataset.motivo !== 'bloqueado';
-      if (m === 'deuda') return (parseInt(row.dataset.deuda) || 0) > 0;
+      if (m === 'deuda') return row.dataset.motivo === 'con deuda';   // 25-11: solo la vencida; el que está al día no es deudor
+      if (m === 'aldia') return row.dataset.motivo === 'al día';
+      if (m === 'sindeuda') return (parseInt(row.dataset.deuda) || 0) <= 0;
       if (m === 'cupo')  return row.dataset.motivo === 'sin cupo';
+      return true;
+    }
+    // Deuda por días (Manu, 24-11): vencida, o que vence dentro de 30, de 31 a 60, o de 61 en adelante
+    function pasaDv(row, dv) {
+      if (dv === 'all')  return true;
+      if (dv === 'venc') return (parseInt(row.dataset.dvenc) || 0) > 0;
+      if (dv === '30')   return (parseInt(row.dataset.pv30) || 0) > 0;
+      if (dv === '60')   return (parseInt(row.dataset.pv60) || 0) > 0;
+      if (dv === '90')   return (parseInt(row.dataset.pv90) || 0) + (parseInt(row.dataset.pvm) || 0) > 0;
       return true;
     }
     function applyClFilters() {
       const q   = (document.getElementById('clSearch')?.value||'').trim().toLowerCase();
-      const ult = document.querySelector('#clUltSegs .seg.on')?.dataset.u || 'all';
+      const qr  = /\d/.test(q) ? q.replace(/[.\-\s]/g, '').toUpperCase() : '';   // con dígitos también se busca por RUT (Manu, 24-11)
+      const pasaQ = row => !q || row.dataset.nombre.includes(q) || row.dataset.ciudad.includes(q) || row.dataset.vend.includes(q) || (qr && (row.dataset.rutn || '').includes(qr));
+      const dv  = document.querySelector('#clDvSegs .seg.on')?.dataset.dv || 'all';
       const mot = document.querySelector('#clMotSegs .seg.on')?.dataset.m || 'all';
       const obsF = document.querySelector('#clObsSegs .seg.on')?.dataset.o || 'all';
       const regsSel = [...document.querySelectorAll('#clRegSegs .seg.on')].map(b => b.dataset.fr).filter(Boolean);
       const ciuF = document.getElementById('clCiudad')?.value || '';
       let vis = 0, uds = 0, deuda = 0, frenados = 0;
       document.querySelectorAll('#clBody tr[data-nombre]').forEach(row => {
-        const show = (ult === 'all' || row.dataset.ult === ult) && pasaMotivo(row, mot) && (obsF === 'all' || row.dataset.obs === obsF) && (!regsSel.length || regsSel.includes(regionDeCiudad(row.dataset.ciudad))) && (!ciuF || row.dataset.ciudad === ciuF) &&
-          (!q || row.dataset.nombre.includes(q) || row.dataset.ciudad.includes(q) || row.dataset.vend.includes(q));
+        const show = pasaDv(row, dv) && pasaMotivo(row, mot) && (obsF === 'all' || row.dataset.obs === obsF) && (!regsSel.length || regsSel.includes(regionDeCiudad(row.dataset.ciudad))) && (!ciuF || row.dataset.ciudad === ciuF) && pasaQ(row);
         row.style.display = show ? '' : 'none';
         if (show) {
           vis++;
           uds   += parseInt(row.dataset.u) || 0;
           deuda += parseInt(row.dataset.deuda) || 0;
-          if (row.dataset.motivo !== 'sin motivo visible') frenados++;
+          if (['bloqueado', 'sin cupo', 'con deuda'].includes(row.dataset.motivo)) frenados++;   // 25-11: 'al día' no frena
         }
       });
       const el = id => document.getElementById(id);
@@ -16047,8 +16491,7 @@ function bindContent(secId) {
       if (el('clKFrenados')) el('clKFrenados').textContent = `${frenados} con algo que los frena`;
       if (el('clFoot'))   el('clFoot').textContent   = `${vis} clientes · ${fmt(uds)} unidades · ${fmtM(deuda)} de deuda`;
       // Las tarjetas y las cuentas de Motivo van con la búsqueda y la colección, no con Motivo (son esos mismos números)
-      const alc = [...document.querySelectorAll('#clBody tr[data-nombre]')].filter(row => (ult === 'all' || row.dataset.ult === ult) && (obsF === 'all' || row.dataset.obs === obsF) && (!regsSel.length || regsSel.includes(regionDeCiudad(row.dataset.ciudad))) && (!ciuF || row.dataset.ciudad === ciuF) &&
-        (!q || row.dataset.nombre.includes(q) || row.dataset.ciudad.includes(q) || row.dataset.vend.includes(q)));
+      const alc = [...document.querySelectorAll('#clBody tr[data-nombre]')].filter(row => pasaDv(row, dv) && (obsF === 'all' || row.dataset.obs === obsF) && (!regsSel.length || regsSel.includes(regionDeCiudad(row.dataset.ciudad))) && (!ciuF || row.dataset.ciudad === ciuF) && pasaQ(row));
       const conM = m => alc.filter(r => pasaMotivo(r, m));
       const sumU = rs => rs.reduce((a, r) => a + (parseInt(r.dataset.u) || 0), 0), sumD = rs => rs.reduce((a, r) => a + (parseInt(r.dataset.deuda) || 0), 0);
       // Las tarjetas siguen al Motivo elegido (Manu, 23-11: "cuando presiono en bloqueados debería cambiarse el dato")
@@ -16060,18 +16503,22 @@ function bindContent(secId) {
       poner('clk-nobloq-val', fmt(libres.length)); poner('clk-nobloq-sub', `no están bloqueados · compraban ${fmt(sumU(libres))} unidades`);
       poner('clk-bloq-val', fmt(bloq.length)); poner('clk-bloq-sub', bloq.length ? `deben ${fmtM(sumD(bloq))}` : 'ninguno');
       poner('clk-deuda-val', fmtM(sumD(alcM)));
-      poner('clk-deuda-sub', `${fmt(conDeuda.length)} con deuda · ${fmt(alcM.filter(r => r.dataset.motivo !== 'sin motivo visible').length)} con algo que los frena`);
+      const vencTot = alcM.reduce((a, r) => a + (parseInt(r.dataset.dvenc) || 0), 0);
+      poner('clk-deuda-sub', `${fmt(conDeuda.length)} con deuda vencida${vencTot > 0 ? ` · ${fmtM(vencTot)} ya vencida` : ''} · ${fmt(alcM.filter(r => ['bloqueado', 'sin cupo', 'con deuda'].includes(r.dataset.motivo)).length)} con algo que los frena`);
       document.querySelectorAll('#clMotSegs .seg').forEach(b => { const e = b.querySelector('.db-n'); if (e) e.textContent = fmt(conM(b.dataset.m).length); });
-      CL_MAPA_F = c => (ult === 'all' || String(c.ultTemp) === ult)
-        && (mot === 'all' || (mot === 'bloq' ? c.motivo === 'bloqueado' : mot === 'nobloq' ? c.motivo !== 'bloqueado' : mot === 'deuda' ? c.deuda > 0 : mot === 'cupo' ? c.motivo === 'sin cupo' : true))
+      // Las cuentas de Deuda por días ignoran su propio filtro (como Motivo), pero sí respetan el Motivo elegido
+      const alcDv = [...document.querySelectorAll('#clBody tr[data-nombre]')].filter(row => pasaMotivo(row, mot) && (obsF === 'all' || row.dataset.obs === obsF) && (!regsSel.length || regsSel.includes(regionDeCiudad(row.dataset.ciudad))) && (!ciuF || row.dataset.ciudad === ciuF) && pasaQ(row));
+      document.querySelectorAll('#clDvSegs .seg').forEach(b => { const e = b.querySelector('.db-n'); if (e) e.textContent = fmt(alcDv.filter(r => pasaDv(r, b.dataset.dv)).length); });
+      CL_MAPA_F = c => (dv === 'all' || (dv === 'venc' ? c.dVenc > 0 : dv === '30' ? c.pv30 > 0 : dv === '60' ? c.pv60 > 0 : dv === '90' ? (c.pv90 + (c.pvM || 0)) > 0 : true))
+        && (mot === 'all' || (mot === 'bloq' ? c.motivo === 'bloqueado' : mot === 'nobloq' ? c.motivo !== 'bloqueado' : mot === 'deuda' ? c.motivo === 'con deuda' : mot === 'aldia' ? c.motivo === 'al día' : mot === 'sindeuda' ? !(c.deuda > 0) : mot === 'cupo' ? c.motivo === 'sin cupo' : true))
         && (obsF === 'all' || ((CL_OBS[vRut(c)] && CL_OBS[vRut(c)].texto) ? '1' : '0') === obsF)
         && (!ciuF || String(c.ciudad || '').trim().toLowerCase() === ciuF)
-        && (!q || (c.nombre || '').toLowerCase().includes(q) || (c.ciudad || '').toLowerCase().includes(q) || (c.vendedor || '').toLowerCase().includes(q));
+        && (!q || (c.nombre || '').toLowerCase().includes(q) || (c.ciudad || '').toLowerCase().includes(q) || (c.vendedor || '').toLowerCase().includes(q) || (qr && vRut(c).includes(qr)));
       clMapaRefresco();
       clGrafico(filasVisibles());
     }
     document.getElementById('clSearch')?.addEventListener('input', applyClFilters);
-    ['clUltSegs', 'clMotSegs', 'clObsSegs'].forEach(id => document.querySelectorAll(`#${id} .seg`).forEach(b => b.addEventListener('click', () => {
+    ['clDvSegs', 'clMotSegs', 'clObsSegs'].forEach(id => document.querySelectorAll(`#${id} .seg`).forEach(b => b.addEventListener('click', () => {
       document.querySelectorAll(`#${id} .seg`).forEach(x => x.classList.remove('on'));
       b.classList.add('on'); applyClFilters();
     })));
@@ -16114,9 +16561,9 @@ function bindContent(secId) {
 
       const temps = CL_BASE;
       const enc = ['Cliente', 'RUT', 'Ciudad', 'Vendedor', `Unidades ${clCompTxt('-')}`,
-                   ...temps.map(t => 'T' + t), 'Deuda', 'Cupo disponible',
+                   ...temps.map(t => 'T' + t), 'Deuda', 'Deuda vencida', 'Vencida hace +90 días', 'Vence en 30 días', 'Vence en 31-60', 'Vence en 61-90', 'Vence a +90 días', 'Último vencimiento', 'Cupo disponible',
                    'Días sin comprar', 'Última compra', 'Motivo'];
-      const MOT = { 'bloqueado': 'Bloqueado', 'sin cupo': 'Sin cupo', 'con deuda': 'Con deuda', 'sin motivo visible': '' };
+      const MOT = { 'bloqueado': 'Bloqueado', 'sin cupo': 'Sin cupo', 'con deuda': 'Deuda vencida', 'al día': 'Al día (por vencer)', 'sin motivo visible': '' };
       const datos = [enc];
       for (const r of filas) {
         const porTemp = {};
@@ -16129,6 +16576,13 @@ function bindContent(secId) {
           parseInt(r.dataset.u) || 0,
           ...temps.map(t => porTemp[t] || 0),
           { v: parseInt(r.dataset.deuda) || 0, t: 'n', z: '#,##0' },
+          { v: parseInt(r.dataset.dvenc) || 0, t: 'n', z: '#,##0' },
+          { v: parseInt(r.dataset.dv90) || 0, t: 'n', z: '#,##0' },
+          { v: parseInt(r.dataset.pv30) || 0, t: 'n', z: '#,##0' },
+          { v: parseInt(r.dataset.pv60) || 0, t: 'n', z: '#,##0' },
+          { v: parseInt(r.dataset.pv90) || 0, t: 'n', z: '#,##0' },
+          { v: parseInt(r.dataset.pvm) || 0, t: 'n', z: '#,##0' },
+          clFchCL(r.dataset.dvcto || ''),
           { v: parseInt(r.dataset.cupo) || 0, t: 'n', z: '#,##0' },
           parseInt(r.dataset.dias) || 0,
           r.dataset.ultf || '',
@@ -16138,7 +16592,7 @@ function bindContent(secId) {
 
       const hoja = XLSX.utils.aoa_to_sheet(datos);
       hoja['!cols'] = [{ wch: 38 }, { wch: 13 }, { wch: 16 }, { wch: 18 }, { wch: 16 },
-                       ...temps.map(() => ({ wch: 7 })), { wch: 14 }, { wch: 15 },
+                       ...temps.map(() => ({ wch: 7 })), { wch: 14 }, { wch: 13 }, { wch: 17 }, { wch: 13 }, { wch: 13 }, { wch: 13 }, { wch: 14 }, { wch: 15 }, { wch: 15 },
                        { wch: 15 }, { wch: 13 }, { wch: 12 }];
       hoja['!autofilter'] = { ref: XLSX.utils.encode_range({ s: { r: 0, c: 0 }, e: { r: datos.length - 1, c: enc.length - 1 } }) };
       hoja['!freeze'] = { xSplit: 0, ySplit: 1 };
@@ -16148,8 +16602,10 @@ function bindContent(secId) {
       const fecha = `${String(hoy.getDate()).padStart(2,'0')}-${String(hoy.getMonth()+1).padStart(2,'0')}-${hoy.getFullYear()}`;
       const mot = document.querySelector('#clMotSegs .seg.on')?.dataset.m || 'all';
       const suf = mot === 'bloq' ? ' bloqueados' : mot === 'nobloq' ? ' no bloqueados'
-                : mot === 'deuda' ? ' con deuda' : mot === 'cupo' ? ' sin cupo' : '';
-      XLSX.writeFile(libro, `Clientes inactivos ${clActsTxt('-')}${suf} ${fecha}.xlsx`);
+                : mot === 'deuda' ? ' con deuda' : mot === 'sindeuda' ? ' sin deuda' : mot === 'cupo' ? ' sin cupo' : '';
+      const dvSel = document.querySelector('#clDvSegs .seg.on')?.dataset.dv || 'all';
+      const sufDv = dvSel === 'venc' ? ' deuda vencida' : dvSel === '30' ? ' vence en 30 días' : dvSel === '60' ? ' vence en 31-60' : dvSel === '90' ? ' vence a 61 días o más' : '';
+      XLSX.writeFile(libro, `Clientes inactivos ${clActsTxt('-')}${suf}${sufDv} ${fecha}.xlsx`);
     });
 
     // Excel del mapa: resumen por región + clientes, con el filtro vivo (Manu, 23-11: "descargando lo que se debe mostrar con los filtros")
@@ -16160,28 +16616,50 @@ function bindContent(secId) {
       const MOT = { 'bloqueado': 'Bloqueado', 'sin cupo': 'Sin cupo', 'con deuda': 'Con deuda', 'sin motivo visible': '' };
       const resumen = [['Región', 'Atendidos', 'Sin atender', 'Total', '% atendido']];
       const temps = CL_BASE;
-      const cli = [['Región', 'Cliente', 'RUT', 'Ciudad', 'Vendedor', 'Estado', ...temps.map(t => 'T' + t), `Total ${clCompTxt('-')}`, `T${CL_ACTS[0]} (base)`, 'Deuda', 'Última colección', 'Motivo']];
+      const colsDeuda = ['Deuda', 'Deuda vencida', 'Vence en 30 días', 'Vence en 31-60', 'Vence en 61-90+', 'Último vencimiento'];
+      const cli = [['Región', 'Cliente', 'RUT', 'Ciudad', 'Vendedor', 'Estado', ...temps.map(t => 'T' + t), `Total ${clCompTxt('-')}`, `T${CL_ACTS[0]} (base)`, ...colsDeuda, 'Última colección', 'Motivo']];
+      const encReg = ['Cliente', 'RUT', 'Ciudad', 'Vendedor', 'Estado', ...temps.map(t => 'T' + t), `Total ${clCompTxt('-')}`, `T${CL_ACTS[0]} (base)`, ...colsDeuda, 'Última colección', 'Motivo'];
+      const porRegion = [];
       for (const r of [...Object.keys(REGIONES_CHILE), 'Sin región']) {
         const d = CL_MAPA_L.get(r); if (!d) continue;
         const la = d.la.filter(f), ln = d.ln.filter(f);
         if (!la.length && !ln.length && r === 'Sin región') continue;
         resumen.push([r, la.length, ln.length, la.length + ln.length,
                       { v: (la.length + ln.length) ? la.length / (la.length + ln.length) : 0, t: 'n', z: '0%' }]);
+        const filasReg = [encReg];
         for (const [lista, est] of [[ln, 'Sin atender'], [la, 'Atendido']])
-          for (const c of lista) cli.push([r, c.nombre, c.rut || '', c.ciudad || '', c.vendedor || '', est,
-                                           ...temps.map(t => c.u[t] || 0), c.unidades, c.u[String(CL_ACTS[0])] || 0,
-                                           { v: c.deuda || 0, t: 'n', z: '#,##0' }, c.ultTemp ? 'T' + c.ultTemp : '', MOT[c.motivo] ?? '']);
+          for (const c of lista) {
+            const fila = [c.nombre, c.rut || '', c.ciudad || '', c.vendedor || '', est,
+                          ...temps.map(t => c.u[t] || 0), c.unidades, c.u[String(CL_ACTS[0])] || 0,
+                          { v: c.deuda || 0, t: 'n', z: '#,##0' }, { v: c.dVenc || 0, t: 'n', z: '#,##0' }, { v: c.dv90 || 0, t: 'n', z: '#,##0' },
+                          { v: c.pv30 || 0, t: 'n', z: '#,##0' }, { v: c.pv60 || 0, t: 'n', z: '#,##0' }, { v: c.pv90 || 0, t: 'n', z: '#,##0' }, { v: c.pvM || 0, t: 'n', z: '#,##0' },
+                          clFchCL(c.dUlt || ''), c.ultTemp ? 'T' + c.ultTemp : '', MOT[c.motivo] ?? ''];
+            cli.push([r, ...fila]);
+            filasReg.push(fila);
+          }
+        if (filasReg.length > 1) porRegion.push([r, filasReg]);
       }
       const libro = XLSX.utils.book_new();
       const h1 = XLSX.utils.aoa_to_sheet(resumen);
       h1['!cols'] = [{ wch: 20 }, { wch: 10 }, { wch: 11 }, { wch: 8 }, { wch: 11 }];
       const h2 = XLSX.utils.aoa_to_sheet(cli);
       h2['!cols'] = [{ wch: 20 }, { wch: 38 }, { wch: 13 }, { wch: 16 }, { wch: 18 }, { wch: 11 },
-                     ...temps.map(() => ({ wch: 7 })), { wch: 14 }, { wch: 10 }, { wch: 12 }, { wch: 9 }, { wch: 12 }];
+                     ...temps.map(() => ({ wch: 7 })), { wch: 14 }, { wch: 10 }, { wch: 12 }, { wch: 13 }, { wch: 17 }, { wch: 13 }, { wch: 13 }, { wch: 13 }, { wch: 14 }, { wch: 15 }, { wch: 9 }, { wch: 12 }];
       h2['!autofilter'] = { ref: XLSX.utils.encode_range({ s: { r: 0, c: 0 }, e: { r: cli.length - 1, c: cli[0].length - 1 } }) };
       h2['!freeze'] = { xSplit: 0, ySplit: 1 };
       XLSX.utils.book_append_sheet(libro, h1, 'Por región');
       XLSX.utils.book_append_sheet(libro, h2, 'Clientes');
+      // Una hoja por región con sus clientes, de Arica a Magallanes (Manu, 24-11: "ordenado por hojas como se ve en la imagen")
+      const anchosReg = [{ wch: 38 }, { wch: 13 }, { wch: 16 }, { wch: 18 }, { wch: 11 },
+                         ...temps.map(() => ({ wch: 7 })), { wch: 14 }, { wch: 10 }, { wch: 12 }, { wch: 13 }, { wch: 17 }, { wch: 13 }, { wch: 13 }, { wch: 13 }, { wch: 14 }, { wch: 15 }, { wch: 9 }, { wch: 12 }];
+      for (const [r, filasReg] of porRegion) {
+        const hr = XLSX.utils.aoa_to_sheet(filasReg);
+        hr['!cols'] = anchosReg;
+        hr['!autofilter'] = { ref: XLSX.utils.encode_range({ s: { r: 0, c: 0 }, e: { r: filasReg.length - 1, c: encReg.length - 1 } }) };
+        hr['!freeze'] = { xSplit: 0, ySplit: 1 };
+        // El apóstrofe recto rompe el autofiltro (SheetJS no lo escapa en el nombre de hoja): O'Higgins va con apóstrofe tipográfico
+        XLSX.utils.book_append_sheet(libro, hr, r.replace(/'/g, '’').replace(/[\\\/\?\*\[\]:]/g, ' ').slice(0, 31));
+      }
       const hoy = new Date();
       const fecha = `${String(hoy.getDate()).padStart(2, '0')}-${String(hoy.getMonth() + 1).padStart(2, '0')}-${hoy.getFullYear()}`;
       XLSX.writeFile(libro, `Mapa Chile ${clActsTxt('-')} ${fecha}.xlsx`);
@@ -16212,9 +16690,9 @@ function bindContent(secId) {
     });
 
     document.getElementById('clPrint')?.addEventListener('click', () => {
-      const ult = document.querySelector('#clUltSegs .seg.on')?.textContent.trim() || 'Todas';
+      const dvTx = document.querySelector('#clDvSegs .seg.on')?.textContent.trim().replace(/\s*\d+$/, '') || 'Todas';
       const q   = (document.getElementById('clSearch')?.value||'').trim();
-      const parts = [`Última colección comprada: ${ult}`];
+      const parts = [`Deuda por días: ${dvTx}`];
       if (q) parts.push(`Búsqueda: ${q}`);
       printTable({ table: document.getElementById('clBody')?.closest('table'),
                    title: `Clientes que compraron en ${clCompTxt(', ')} y no la ${clActsTxt(' ni ')}`, subtitle: parts.join(' · ') });
@@ -16319,6 +16797,7 @@ function bindContent(secId) {
 
   // Pedido vs Corte — temp switcher
   if (secId === 'pvc') {
+    document.getElementById('pvcExcel')?.addEventListener('click', e => pvcExcelFotos(e.currentTarget));
     function applyPvcFilter() {
       const estado = document.querySelector('#pvcEstadoSegs .seg.on')?.dataset.estado || 'all';
       const etapa  = document.querySelector('#pvcEtapaSegs .seg.on')?.dataset.etapa  || 'all';
@@ -16882,12 +17361,13 @@ async function init(role) {
     return tarjetaKpi({ attr: 'bik', k: 'k' + (nK++), val: o.v, lbl: o.l, sub: sub || '&nbsp;', color: COLOR_VAR[o.c] || 'var(--ac)',
       ver: o.go ? 'Ver ' + titulo(o.go) : 'Ver abajo', extra: o.go ? `data-bi-go="${o.go}"` : 'data-bi-tabla="1"' });
   };
-  const gcard = (id, t, s, h, right) => `<div class="graf-card" style="margin:0">
+  const gcard = (id, t, s, h, right) => `<div class="graf-card" style="margin:0;display:flex;flex-direction:column">
       <div class="graf-head" style="display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;align-items:flex-start">
         <div><div class="card-ttl" style="margin:0">${t}</div><div class="card-sub" style="margin:2px 0 0">${s}</div></div>${right || ''}</div>
-      <div class="graf-box" style="height:${h}px"><canvas id="${id}"></canvas></div></div>`;
+      <div class="graf-box" style="flex:1;min-height:${h}px"><canvas id="${id}"></canvas></div></div>`;
   const chip = (t, c) => `<span style="display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:20px;font-size:12px;font-weight:600;background:var(--${c}10);color:var(--${c});white-space:nowrap">${t}</span>`;
-  const grid = (min, html) => `<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,${min}px),1fr));gap:14px;align-items:start">${html}</div>`;
+  /* stretch (sin align-items:start): los recuadros de una misma fila quedan del mismo alto (Manu, 24-11-2026: "siguen desordenados") */
+  const grid = (min, html) => `<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,${min}px),1fr));gap:14px">${html}</div>`;
   const note = t => `<div class="td-dim" style="line-height:1.5">${t}</div>`;
   const tabla = (titulo, sub, cols, rows, go) => `<div class="tbl-card">
       <div class="tbl-head xl-head" style="gap:8px"><div class="xl-izq"><div class="card-ttl" style="margin:0">${titulo}</div>${sub ? `<div class="card-sub" style="margin:2px 0 0">${sub}</div>` : ''}</div>
@@ -17008,7 +17488,7 @@ async function init(role) {
     const despPct = D.tot.ped ? D.tot.desp / D.tot.ped * 100 : 0;
     const epanel = (id, t, sub, h, foot) => `<section class="erp-panel">
       <div class="erp-ph"><h2>${t}</h2>${sub ? `<span class="sub">${sub}</span>` : ''}</div>
-      <div style="padding:10px 12px"><div class="graf-box" style="height:${h}px"><canvas id="${id}"></canvas></div></div>
+      <div style="padding:10px 12px;flex:1;display:flex;flex-direction:column"><div class="graf-box" style="flex:1;min-height:${h}px"><canvas id="${id}"></canvas></div></div>
       ${foot ? `<div class="erp-pf">${foot}</div>` : ''}</section>`;
     const barra = p => `<div style="height:10px;background:#E9ECF0;min-width:80px"><div style="height:10px;width:${Math.max(2, Math.min(100, p || 0)).toFixed(0)}%;background:var(--ac)"></div></div>`;
     const vmax = Math.max(1, ...vend.map(x => x.a));
@@ -17310,6 +17790,35 @@ async function init(role) {
     const ciclo = cerr.length ? sum(cerr, o => o.totDias) / cerr.length : 0;
     const rend = prod.filter(o => o.prog >= 10 && o.cort > 0), rProg = sum(rend, o => o.prog), rCort = sum(rend, o => o.cort);
     const m3 = meses.slice(-3), mE = sum(prod.filter(o => m3.some(m => o.iso.startsWith(m))), o => o.ent) / 3;
+    /* 24-11 (Manu: "¿podríamos saber qué entró hoy a cada etapa? por ejemplo qué entró hoy a bodega"):
+       órdenes cuya etapa PARTIÓ según las fechas del ERP; "A bodega" = terminación terminada ese día.
+       Se muestra hoy Y el día hábil anterior: el ERP suele registrar los movimientos con un día de desfase
+       (al armar esto, el 24-11, hoy iba en 0 y el 23-11 traía 45), y solo "hoy" se vería casi siempre vacío. */
+    const dmyHoy = hoy.split('-').reverse().join('/');
+    const ayerD = new Date(hoy + 'T12:00:00');
+    do { ayerD.setDate(ayerD.getDate() - 1); } while (ayerD.getDay() === 0 || ayerD.getDay() === 6);
+    const dmyAyer = ymd(ayerD).split('-').reverse().join('/');
+    const movs = [];
+    for (const o of prod) {
+      for (const s of (o.stages || [])) if (s.ini === dmyHoy || s.ini === dmyAyer)
+        movs.push({ dia: s.ini === dmyHoy ? 0 : 1, et: TRZ_ETAPA_NOMBRE[s.name] || s.name, i: etapas.indexOf(s.name), oc: o.oc, art: o.articulo, u: s.name === 'Corte' ? o.prog : o.cort });
+      const t = (o.stages || []).find(s => s.name === 'Terminacion');
+      if (t && (t.fin === dmyHoy || t.fin === dmyAyer)) movs.push({ dia: t.fin === dmyHoy ? 0 : 1, et: 'A bodega', i: 9, oc: o.oc, art: o.articulo, u: o.ent });
+    }
+    movs.sort((a, b) => a.dia - b.dia || a.i - b.i || b.u - a.u);
+    const movsHtml = `<section class="erp-panel tbl-card" style="margin-bottom:14px">
+      <div class="erp-ph"><h2>Qué entró a cada etapa · hoy y ${dmyAyer.slice(0, 5)}</h2><span class="sub">Órdenes cuya etapa partió ese día según el ERP · "A bodega" = terminación terminada · el ERP suele anotar con un día de desfase · toca una fila para abrir el artículo</span></div>
+      ${movs.length ? `<div style="overflow-x:auto"><table class="erp-tabla" style="min-width:560px">
+        <thead><tr><th>Día</th><th>Etapa</th><th>OC</th><th>Artículo</th><th class="num">Prendas</th></tr></thead>
+        <tbody>${movs.slice(0, 25).map(x => `<tr style="cursor:pointer" onclick="erpFichaArt('${esc(String(x.art).slice(2, 6))}')">
+          <td>${x.dia === 0 ? '<b>Hoy</b>' : esc(dmyAyer.slice(0, 5))}</td>
+          <td>${x.et === 'A bodega' ? `<b style="color:var(--ok)">A bodega</b>` : esc(x.et)}</td>
+          <td style="font-family:'IBM Plex Mono',monospace">${esc(String(x.oc).replace(/^0+/, ''))}</td>
+          <td><div style="display:flex;align-items:center">${artImg(x.art)}<span class="td-code">${cod(x.art)}</span></div></td>
+          <td class="num">${fmt(x.u)}</td></tr>`).join('')}</tbody></table></div>
+        ${movs.length > 25 ? `<div class="erp-pf">…y ${fmt(movs.length - 25)} movimientos más</div>` : ''}`
+      : `<div class="td-dim" style="padding:10px 14px">El ERP no registra entradas a etapas ni hoy ni el ${dmyAyer.slice(0, 5)} (lo que se mueva en la tarde aparece con la próxima carga).</div>`}
+    </section>`;
     after(() => {
       chart('biPm', { type: 'bar', data: { labels: meses.map(m => MES[+m.slice(5) - 1] + ' ' + m.slice(2, 4)), datasets: [
         { label: 'Programado', data: pm('prog'), backgroundColor: C.ac, borderRadius: 4 },
@@ -17332,6 +17841,7 @@ async function init(role) {
         <div class="kpi" data-bi-tabla="1" title="Ver abajo"><span class="v"${rCort / Math.max(1, rProg) >= .95 ? '' : ' style="color:var(--wa)"'}>${fP(rProg ? rCort / rProg * 100 : 0)}</span><span class="n">Cortado sobre lo programado</span><span class="s">órdenes de 10 prendas o más</span></div>
         <div class="kpi" data-bi-tabla="1" title="Ver abajo"><span class="v">${fmt(mE)}</span><span class="n">Entrega mensual a bodega</span><span class="s">promedio últimos 3 meses</span></div>
       </div>
+      ${movsHtml}
       <div class="erp-cols">
         <section class="erp-panel">
           <div class="erp-ph"><h2>Programado, cortado y entregado por mes</h2><span class="sub">Órdenes de producción normal según su fecha, últimos 12 meses</span></div>
@@ -17637,6 +18147,31 @@ function iaIniciar() {   // el chat vive dentro de la burbuja de Mohi; solo el a
   input.addEventListener('keydown', e => {   // Enter envía, Shift+Enter hace salto de línea
     if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); if (e.isComposing || e.keyCode === 229) return; iaPreguntar(); }
   });
+  /* Micrófono (Manu, 24-11-2026: "que la persona le hable y le muestre el dato"): dictado del navegador,
+     en español; al soltar la frase se envía sola. El botón solo aparece donde el navegador lo soporta. */
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  const mic = document.getElementById('iaMic');
+  if (SR && mic) {
+    mic.style.display = '';
+    const ph = input.placeholder;
+    let rec = null, oyendo = false;
+    const fin = () => { oyendo = false; mic.classList.remove('grabando'); input.placeholder = ph; };
+    mic.addEventListener('click', () => {
+      if (oyendo) { try { rec.stop(); } catch (e) {} return; }
+      rec = new SR();
+      rec.lang = 'es-CL'; rec.interimResults = true; rec.maxAlternatives = 1;
+      let dicho = '';
+      rec.onstart = () => { oyendo = true; mic.classList.add('grabando'); input.value = ''; input.placeholder = 'Te escucho… toca de nuevo para parar'; };
+      rec.onresult = ev => {
+        let parcial = '';
+        for (const r of ev.results) { if (r.isFinal) dicho += r[0].transcript; else parcial += r[0].transcript; }
+        input.value = (dicho + ' ' + parcial).replace(/\s+/g, ' ').trim();
+      };
+      rec.onerror = ev => { fin(); if (ev.error === 'not-allowed' || ev.error === 'service-not-allowed') iaBurbuja('ia-err', 'El navegador no deja usar el micrófono: permítelo en el candado de la barra de direcciones.'); };
+      rec.onend = () => { fin(); if (input.value.trim()) iaPreguntar(); };
+      try { rec.start(); } catch (e) { fin(); }
+    });
+  }
   if (GUIA_SEC) guiaChips(GUIA_SEC);   // si Mohi ya estaba hablando, que aparezcan las preguntas
 }
 
@@ -17760,7 +18295,7 @@ function erpBuscarBind() {
     try {
       const peds = await load('pedidos.json'), vistos = new Set();
       INI_CLI = [];
-      for (const p of peds) { const n = String(p.nombre || '').trim(), k = n.toUpperCase(); if (n && !vistos.has(k)) { vistos.add(k); INI_CLI.push({ n, ciudad: p.ciudad || '' }); } }
+      for (const p of peds) { const n = String(p.nombre || '').trim(), k = n.toUpperCase(); if (n && !vistos.has(k)) { vistos.add(k); INI_CLI.push({ n, ciudad: p.ciudad || '', rut: String(p.rut || '') }); } }
     } catch (e) {}
   });
   let ultimos = [];
@@ -17779,8 +18314,24 @@ function erpBuscarBind() {
       .slice(0, 4).map(b => ({ tipo: 'sec', k: b.dataset.ttl, sub: 'Pantalla', sec: b.dataset.sec }));
     const arts = (typeof PEDS_ART !== 'undefined' && PEDS_ART || []).filter(p => lla(p.base).includes(t)).slice(0, 4)
       .map(p => ({ tipo: 'art', k: p.base, sub: `Artículo · T${p.temp} · stock ${fmt(p.stock)}` }));
-    const clis = (INI_CLI || []).filter(c => lla(c.n).includes(t)).slice(0, 4)
-      .map(c => ({ tipo: 'cli', k: c.n, sub: c.ciudad || 'Cliente' }));
+    /* 27-11 (Manu: "cuando busco la variante 420501 ¿también se puede buscar?"): con 5 o más dígitos
+       también se busca el código con color — 420501 o el completo 01420501 abren la ficha del 4205 */
+    const td = t.replace(/\D/g, '');
+    if (td.length >= 5 && !arts.length) {
+      for (const p of (typeof PEDS_ART !== 'undefined' && PEDS_ART || [])) {
+        for (const m of (p.modelos || [])) {
+          const cod = '01' + p.base + String(m.mod || '');
+          if (cod.includes(td) || cod.slice(2).includes(td)) arts.push({ tipo: 'art', k: p.base, sub: `${cod} · color ${m.mod} · T${p.temp}` });
+          if (arts.length >= 4) break;
+        }
+        if (arts.length >= 4) break;
+      }
+    }
+    // Con dígitos en lo escrito también se busca por RUT, con o sin puntos y guion (Manu, 24-11)
+    const tr = /\d/.test(t) ? t.replace(/[.\-\s]/g, '').toUpperCase() : '';
+    const rutN = r => String(r || '').replace(/[.\-\s]/g, '').toUpperCase();
+    const clis = (INI_CLI || []).filter(c => lla(c.n).includes(t) || (tr && rutN(c.rut).includes(tr))).slice(0, 4)
+      .map(c => ({ tipo: 'cli', k: c.n, sub: (c.rut ? c.rut + ' · ' : '') + (c.ciudad || 'Cliente') }));
     ultimos = [...pantallas, ...arts, ...clis].slice(0, 9);
     res.innerHTML = ultimos.length ? ultimos.map((x, i) => `<button data-iri="${i}"><b>${esc(x.k)}</b><span class="td-dim">${esc(x.sub)}</span></button>`).join('')
       : '<div class="td-dim" style="padding:10px 12px">Sin resultados: prueba el código del artículo, el cliente o el nombre de la pantalla.</div>';
@@ -17959,7 +18510,26 @@ function erpSaltoBind() {
 }
 async function erpFichaArt(base) {
   erpFichaAbrir(`Artículo ${base}`, '<div style="padding:30px;text-align:center;color:var(--tx2)">Cargando…</div>');
-  const [pa, sb2, ft, peds, pvcEx] = await Promise.all([load('pedidos_art.json'), load('saldos_bodega.json'), load('full_table.json'), load('pedidos.json'), load('pvc_ex.json')]);
+  const [pa, sb2, ft, peds, pvcEx, tz, bst] = await Promise.all([load('pedidos_art.json'), load('saldos_bodega.json'), load('full_table.json'), load('pedidos.json'), load('pvc_ex.json'), load('traza_oc.json'), load('stock_bsale.json').catch(() => null)]);
+  /* 24-11 (Manu: "podría salirme la alerta de días cuánto lleva"): días en la etapa actual, con la
+     regla única de Trazabilidad (estándar por etapa; amarillo pasado el estándar, rojo al doble) */
+  const trzM = {};
+  for (const o of (Array.isArray(tz) ? tz : [])) trzM[String(o.oc).trim() + '|' + String(o.articulo).trim()] = o;
+  const diasDe = (oc, art) => {
+    const o = trzM[String(oc).trim() + '|' + String(art).trim()];
+    if (!o) return null;
+    const hoyD = new Date(); hoyD.setHours(0, 0, 0, 0);
+    const st = o.stages || [];
+    for (let i = st.length - 1; i >= 0; i--) {   // la más avanzada con pendientes, como getEtapa
+      const s = st[i], a = trzFechaD(s.ini), b = trzFechaD(s.fin);
+      if (!a || a > hoyD || !((s.pend || 0) > 0 || !b)) continue;
+      const desde = s.name === 'Corte' ? (trzFechaD(o.fecha) || a) : a;   // corte corre desde que se programó
+      const dias = trzDiasD(desde, hoyD), u = TRZ_ESTANDAR[s.name] || 14;
+      return { dias, u, nivel: dias > 2 * u ? 'er' : dias > u ? 'wa' : '', etapa: TRZ_ETAPA_NOMBRE[s.name] || s.name,
+               desde: s.name === 'Corte' ? (o.fecha || s.ini) : s.ini };
+    }
+    return null;
+  };
   if (!Object.keys(STOCK_TALLA).length) buildStockMap(sb2 || []);
   const filas = (pa || []).filter(p => String(p.base) === String(base)).sort((a, b) => +b.temp - +a.temp);
   const pref = '01' + base;
@@ -17977,6 +18547,15 @@ async function erpFichaArt(base) {
   const f0 = filas[0] || {};
   const img = artImg(`${pref}00`);
   const tTallas = Object.keys(tallas).filter(t => tallas[t] > 0).sort((a, b) => (+a || 99) - (+b || 99));
+  /* 27-11 (Manu: "me podrías mostrar un stock kennedy — stock san gerardo para saber"): el stock de la
+     Tienda Kennedy sale de Bsale (stock_bsale.json), sumando los colores del modelo, con su fecha de foto */
+  const knTallas = {}; let knTot = 0, knFecha = '';
+  if (bst && !Array.isArray(bst)) {
+    knFecha = String((bst.meta || {}).fecha || '').split(' ')[0];
+    for (const a of (bst.por_art || [])) if (String(a.art).startsWith(pref))
+      for (const [t, u] of Object.entries(a.tallas || {})) { const n = Number(u) || 0; knTallas[t] = (knTallas[t] || 0) + n; knTot += n; }
+  }
+  const ttTiendas = [...new Set([...tTallas, ...Object.keys(knTallas).filter(t => knTallas[t] > 0)])].sort((a, b) => (+a || 99) - (+b || 99));
   const extra = [enCajas ? `En cajas: <b>${fmt(enCajas)}</b>${cajasSG !== enCajas ? ` (SG ${fmt(cajasSG)})` : ''}` : '',
     pend ? `En camino a bodega: <b>${fmt(pend)}</b>` : '', prog ? `Sin cortar: <b>${fmt(prog)}</b>` : '',
     porCortar ? `Falta cortar: <b>${fmt(porCortar)}</b>` : ''].filter(Boolean).join(' · ');
@@ -18031,15 +18610,20 @@ async function erpFichaArt(base) {
       <div style="margin-top:10px"><div class="flbl" style="margin-bottom:4px">Producción</div>
       ${ocsAbiertas.length ? `
         <div style="font-size:12px;color:var(--tx2);margin-bottom:5px">${Object.entries(porEtapa).map(([e, u]) => `<b>${fmt(u)}</b> en ${esc2(e)}`).join(' · ')}</div>
-        <table class="erp-tabla"><thead><tr><th>OC</th><th>Artículo</th><th>Etapa</th><th class="num">Cortadas</th><th class="num">Por entregar</th></tr></thead>
-        <tbody>${ocsAbiertas.slice(0, 8).map(o => `<tr><td style="font-family:'IBM Plex Mono',monospace">${esc2(String(o.oc).replace(/^0+/, ''))}</td><td style="font-family:'IBM Plex Mono',monospace;font-size:12px">${esc2(o.art)}</td><td>${esc2(o.etapa || '—')}</td><td class="num">${fmt(o.unidades)}</td><td class="num">${fmt(o.saldo)}</td></tr>`).join('')}</tbody></table>
+        <table class="erp-tabla"><thead><tr><th>OC</th><th title="Cuándo se programó la orden (la misma fecha de Trazabilidad)">Fecha</th><th>Artículo</th><th>Etapa</th><th class="num" title="Cuánto lleva en esa etapa: amarillo pasado el estándar de la empresa, rojo al doble (misma regla de Trazabilidad)">Días</th><th class="num">Cortadas</th><th class="num">Por entregar</th></tr></thead>
+        <tbody>${ocsAbiertas.slice(0, 8).map(o => { const dd2 = diasDe(o.oc, o.art);
+          return `<tr><td style="font-family:'IBM Plex Mono',monospace">${esc2(String(o.oc).replace(/^0+/, ''))}</td><td style="white-space:nowrap">${esc2(o.fecha || '—')}</td><td style="font-family:'IBM Plex Mono',monospace;font-size:12px">${esc2(o.art)}</td><td>${esc2(o.etapa || '—')}</td><td class="num">${dd2 ? `<b style="color:var(--${dd2.nivel || 'tx1'})" title="En ${esc2(dd2.etapa)} desde el ${esc2(dd2.desde)} · estándar ${dd2.u} días">${fmt(dd2.dias)} d</b>` : '—'}</td><td class="num">${fmt(o.unidades)}</td><td class="num">${fmt(o.saldo)}</td></tr>`; }).join('')}</tbody></table>
         ${ocsAbiertas.length > 8 ? `<div class="td-dim" style="font-size:11px;margin-top:3px">…y ${ocsAbiertas.length - 8} órdenes más: el detalle completo está en Trazabilidad.</div>` : ''}`
       : ocsCerradas.length ? `
         <div style="font-size:12px;color:var(--tx2)">Nada en camino · entregadas: ${ocsCerradas.sort((a, b) => String(b.oc).localeCompare(String(a.oc))).slice(0, 3).map(o => `OC ${esc2(String(o.oc).replace(/^0+/, ''))} (${fmt(o.unidades)})`).join(' · ')}</div>`
       : `<div style="font-size:12px;color:var(--tx2)">Sin órdenes de producción.</div>`}</div>
-      ${tTallas.length ? `<div style="margin-top:10px"><div class="flbl" style="margin-bottom:4px">Tallas · San Gerardo</div>
-        <table class="erp-tabla" style="width:auto"><thead><tr>${tTallas.map(t => `<th class="num">${esc2(t)}</th>`).join('')}</tr></thead>
-        <tbody><tr>${tTallas.map(t => `<td class="num">${fmt(tallas[t])}</td>`).join('')}</tr></tbody></table></div>` : ''}
+      ${ttTiendas.length ? `<div style="margin-top:10px"><div class="flbl" style="margin-bottom:4px">Stock por talla · San Gerardo y Kennedy</div>
+        <table class="erp-tabla" style="width:auto"><thead><tr><th></th>${ttTiendas.map(t => `<th class="num">${esc2(t)}</th>`).join('')}<th class="num">Total</th></tr></thead>
+        <tbody>
+          <tr><td style="font-weight:600;white-space:nowrap">San Gerardo</td>${ttTiendas.map(t => `<td class="num">${tallas[t] ? fmt(tallas[t]) : '<span style="color:var(--tx3)">—</span>'}</td>`).join('')}<td class="num" style="font-weight:700">${fmt(tTallas.reduce((s, t) => s + (tallas[t] || 0), 0))}</td></tr>
+          ${bst && !Array.isArray(bst) ? `<tr><td style="font-weight:600;white-space:nowrap">Kennedy</td>${ttTiendas.map(t => `<td class="num">${knTallas[t] ? fmt(knTallas[t]) : '<span style="color:var(--tx3)">—</span>'}</td>`).join('')}<td class="num" style="font-weight:700">${fmt(knTot)}</td></tr>` : ''}
+        </tbody></table>
+        ${bst && !Array.isArray(bst) ? `<div class="td-dim" style="font-size:11px;margin-top:3px">${knTot ? '' : 'Kennedy sin stock de este modelo · '}Kennedy según Bsale${knFecha ? ' al ' + esc2(knFecha) : ''}</div>` : ''}</div>` : ''}
     </div>
   </div>
   ${erpSaltos([['stock', 'Stock Bodega', 'stSearch', base], ['detalle-color', 'Detalle Pedido Color', 'dcSearch', base], ['tabla', 'Trazabilidad', 'tblArtSearch', base], ['venta-despacho', 'Venta vs Despacho', 'vdSearch', base]].filter(x => typeof secPermitida !== 'function' || secPermitida(x[0])))}`;
