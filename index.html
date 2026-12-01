@@ -4,7 +4,7 @@
 <title>ADECOM</title>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="adecom-build" content="2026-11-30-3">
+<meta name="adecom-build" content="2026-12-01-1">
 <meta name="theme-color" content="#17324D">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -18578,12 +18578,13 @@ async function erpFichaArt(base) {
         const vs = (f0.modelos || []).filter(v => (v.qty || 0) > 0);
         if (!vs.length) return '';
         return `<div style="margin-top:10px"><div class="flbl" style="margin-bottom:4px">Colores · T${esc2(String(f0.temp))}</div>
-        <table class="erp-tabla" data-xlf="Colores"><thead><tr><th>Color</th><th>Artículo</th><th class="num">Pedidas</th><th data-xl-no></th></tr></thead>
+        <table class="erp-tabla" data-xlf="Colores"><thead><tr><th>Color</th><th>Artículo</th><th class="num">Pedidas</th><th class="num" title="Lo que falta por despachar de ese color; toca Tallas › para verlo talla por talla">Saldo</th><th data-xl-no></th></tr></thead>
         <tbody>${vs.toSorted((x, y) => (y.qty || 0) - (x.qty || 0)).map(v => { const a = `01${f0.temp}${String(base).slice(-2)}${String(v.mod).padStart(2, '0')}`;
           return `<tr style="cursor:pointer" onclick="dcTallas('${a}')" title="Lo pedido por talla y por cliente">
             <td style="font-weight:600">${esc2(String(v.mod))}${v.tela ? `<span class="td-dim" style="font-weight:400;font-size:11px;margin-left:6px">${esc2(v.tela)}</span>` : ''}</td>
             <td style="font-family:'IBM Plex Mono',monospace;font-size:12px">${a}</td>
             <td class="num">${fmt(v.qty || 0)}</td>
+            <td class="num" style="color:var(--${(v.sal || 0) > 0 ? 'wa' : 'tx3'});font-weight:600">${fmt(v.sal || 0)}</td>
             <td data-xl-no style="color:var(--ac);font-size:11px;font-weight:600;white-space:nowrap">Tallas ›</td></tr>`; }).join('')}</tbody></table></div>`; })()}
       ${(() => { const quien = {};
         for (const p of (peds || [])) {
