@@ -4,7 +4,7 @@
 <title>ADECOM</title>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="adecom-build" content="2026-12-01-2">
+<meta name="adecom-build" content="2026-12-01-3">
 <meta name="theme-color" content="#17324D">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -2306,8 +2306,9 @@ function bindInicio() {
 }
 async function secResumen() {
   // El Resumen necesita produccion y stock, ademas de los pedidos que ya estaban
-  const [ft, sb, peds] = await Promise.all([
+  const [ft, sb, peds, , , vivoErp] = await Promise.all([
     load('full_table.json'), load('saldos_bodega.json'), load('pedidos.json'), load('cajas.json'), load('traza_oc.json'),
+    load('vivo.json').catch(() => null),   // lectura directa del ERP (scripts/leer_vivo.py); puede no existir
   ]);
   try { LU = luAlertas(); } catch (e) { console.error('Lo urgente', e); LU = []; }   // si falla, el Resumen sigue
   guiaAviso();   // el número en rojo del robot, al tiro
@@ -2364,7 +2365,36 @@ async function secResumen() {
                 + (vhNeg ? ' · cerró en negativo: las devoluciones superan a las ventas' : '');
 
   const kpi = (grp, val, nom, nota, attrs, tit, estilo) => `<div class="kpi" ${attrs} title="${tit || ''}"><span class="g">${grp}</span><span class="v"${estilo ? ` style="${estilo}"` : ''}>${val}</span><span class="n">${nom}</span><span class="s">${nota}</span></div>`;
+
+  /* ⚡ En vivo desde el ERP: lo que leyó scripts/leer_vivo.py directo de los archivos del Adecom
+     (solo lectura), sin esperar la exportación del BI. La tarjeta solo sale si vivo.json existe y
+     es de HOY: si el lector no corre, no aparece nada viejo (Manu, 01-12-2026: "muéstramelo ahora
+     para hacerlo funcionar"). */
+  let vivoHtml = '';
+  if (vivoErp && vivoErp.fecha_iso === today() && Array.isArray(vivoErp.docs) && vivoErp.docs.length) {
+    const escV = s => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;');
+    const sucV = { '00': 'S. Filomena', '01': 'Stock Perú', '02': 'Local Perú', '04': 'San Gerardo', '05': 'Codegua', '10': 'Showroom', '12': 'Outlet', '33': 'Urrutia' };
+    const rutV = r => { let x = String(r || '').trim();
+      if (x.length >= 10) x = x.slice(0, 9);   // el ERP rellena: cuerpo(8) + DV + "00" (a veces "0")
+      const dv = x.slice(-1), cu = parseInt(x.slice(0, -1), 10);
+      return cu ? `${cu.toLocaleString('es-CL')}-${dv}` : x; };
+    vivoHtml = `<section class="erp-panel tbl-card" style="margin-bottom:14px;border-left:4px solid var(--ok)">
+      <div class="erp-ph"><h2>⚡ En vivo desde el ERP</h2><span class="sub">Documentos de HOY leídos directo de los archivos del Adecom a las <b>${escV((vivoErp.leido_str || '').slice(11))}</b> — sin esperar la exportación del BI · ${fmt(vivoErp.n)} docs · ${fmt(vivoErp.prendas)} prendas · <b>${fmtCLP(vivoErp.bruto)}</b> bruto</span></div>
+      <div style="overflow-x:auto"><table class="erp-tabla" style="min-width:560px">
+        <thead><tr><th>Folio</th><th>Tipo</th><th>Sucursal</th><th>Cliente</th><th class="num">Prendas</th><th class="num">Bruto</th></tr></thead>
+        <tbody>${vivoErp.docs.map(d => `<tr${d.bruto < 0 ? ' style="color:var(--er)"' : ''}>
+          <td style="font-family:'IBM Plex Mono',monospace">${escV(d.folio)}</td>
+          <td>${escV(d.tipo)}</td>
+          <td>${escV(sucV[d.suc] || d.suc)}</td>
+          <td>${escV(d.nombre || rutV(d.rut))}</td>
+          <td class="num">${d.prendas ? fmt(d.prendas) : '—'}</td>
+          <td class="num" style="font-weight:600">${fmtCLP(d.bruto)}</td></tr>`).join('')}</tbody>
+      </table></div>
+      <div class="erp-pf">Lectura directa de ENCVEN/DETVEN (solo lectura, el servidor no se toca). Se refresca cada vez que corre el lector; el resto del panel sigue viniendo del BI como siempre.</div>
+    </section>`;
+  }
   return `
+  ${vivoHtml}
   <div class="erp-kpis">
     ${kpi('Despacho', fmt(RES.enBodega.total), 'Se puede despachar ya', `${RES.enBodega.porCliente.size} clientes esperando`, 'data-rdet="bodega"', 'Ver a qué clientes se les puede mandar', 'color:var(--ok)')}
     ${kpi('Despacho', fmt(salAct), `Falta despachar T${TEMP_ACTIVA}`, `${avanceAct}% avanzado · ${fmt(despAct)} entregadas`, 'data-goto="venta-despacho" data-goto-ttl="Venta vs Despacho"', 'Ver el detalle por cliente')}
