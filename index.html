@@ -4,7 +4,7 @@
 <title>ADECOM</title>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="adecom-build" content="2026-12-01-1">
+<meta name="adecom-build" content="2026-12-01-2">
 <meta name="theme-color" content="#17324D">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -470,6 +470,8 @@ tbody td{padding:9px 16px;white-space:nowrap;vertical-align:middle}
 .tbl-compacta td{padding-left:9px;padding-right:9px}
 /* Foto de referencia del modelo, no del color exacto: se atenúa para no confundir */
 .art-thumb.art-ref{opacity:.55;filter:saturate(.75)}
+.trz-foto .art-thumb{width:86px;height:112px;object-fit:cover;border-radius:8px;margin:0}
+.trz-foto:empty{display:none}
 .tbl-compacta .art-thumb{width:26px;height:34px;margin-right:6px}
 .tbl-foot{font-size:11px;color:var(--tx3);padding:9px 16px;border-top:1px solid var(--bd)}
 
@@ -2587,8 +2589,8 @@ async function secTop10() {
 /* ── STOCK BODEGA ───────────────────────────────────────────── */
 async function secStock() {
   /* traza_oc con catch: si el rol no puede leerlo (RLS), la sección vive igual, solo sin el panel de caídas */
-  const [data, , toc] = await Promise.all([load('saldos_bodega.json'), window._bodegaMode ? null : load('pedidos.json'),
-    load('traza_oc.json').catch(() => [])]);
+  const [data, , toc, pa] = await Promise.all([load('saldos_bodega.json'), window._bodegaMode ? null : load('pedidos.json'),
+    load('traza_oc.json').catch(() => []), load('pedidos_art.json').catch(() => [])]);
   if (!data.length) return makePH(
     '<path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/>',
     'Stock Bodega', 'Sin datos de stock');
@@ -2662,11 +2664,23 @@ async function secStock() {
   </div>`;
   })();
 
+  /* Lo ya pedido por los clientes y sin despachar, por artículo y por talla (Manu, 01-12-2026:
+     "de ese saldo cuánto ya está pedido, y así poder mandarle al cliente lo real"). Es el saldo de
+     pedidos del ERP (vendido − despachado), total del artículo: no cambia con la sucursal elegida,
+     y las prendas ya en cajas siguen dentro de él. Disponible = stock total − pedido. */
+  const PED = {};
+  for (const it of (Array.isArray(pa) ? pa : []))
+    for (const m of (it.modelos || []))
+      PED['01' + it.base + String(m.mod).padStart(2, '0')] = { sal: Math.max(0, m.sal || 0), ts: Array.isArray(m.ts) ? m.ts : [] };
+
   // Filas de tabla — atributos data-s01, data-s04, etc. por sucursal
   const rowsHtml = data
     .toSorted((a,b) => (b.prendas||0) - (a.prendas||0))
     .map(r => {
       const tc = tcFor(r.temp);
+      const pd = PED[String(r.art)] || null;
+      const ped = pd ? pd.sal : 0;
+      const disp = Math.max(0, (r.prendas||0) - ped);
       const sucAttrs = sucList.map(s => `data-s${s}="${r.suc?.[s]||0}"`).join(' ');
       const cajAttrs = sucList.map(s => `data-caj${s}="${r.cajas?.[s]||0}"`).join(' ');
       const tallaEntries = Object.entries(r.tallas||{});
@@ -2675,19 +2689,25 @@ async function secStock() {
         // Stock y saldo de esta talla en cada sucursal, para que el filtro por local sea real
         const sucT = sucList.map(s => `data-t${s}="${r.tallas_suc?.[s]?.[t]||0}" data-ts${s}="${r.saldo_talla_suc?.[s]?.[t]||0}" data-tc${s}="${Math.max(0,(r.tallas_suc?.[s]?.[t]||0)-(r.saldo_talla_suc?.[s]?.[t]||0))}"`).join(' ');
         const cq = ts != null ? Math.max(0, q - ts) : 0;
-        return `<tr class="no-click st-talla-row" data-tq="${q}" data-tsal="${ts != null ? ts : ''}" data-tcaj="${cq}" ${sucT} style="display:none;background:var(--sf2)">
+        // Pedido sin despachar de esta talla (es del artículo entero: no cambia con la sucursal)
+        const ti = (parseInt(t) - 36) / 2;
+        const tped = pd && Number.isInteger(ti) && ti >= 0 ? (pd.ts[ti] || 0) : 0;
+        const tdisp = Math.max(0, q - tped);
+        return `<tr class="no-click st-talla-row" data-tq="${q}" data-tsal="${ts != null ? ts : ''}" data-tcaj="${cq}" data-tped="${tped}" ${sucT} style="display:none;background:var(--sf2)">
           <td></td><td></td><td></td>
           <td class="td-dim" style="padding-left:26px;font-size:11px">└ Talla ${t}</td>
           <td class="r td-dim" style="font-size:11px;color:var(--tx2)">${fmt(q)}</td>
           <td class="r td-dim" style="font-size:11px;color:var(--tx2)">${cq > 0 ? fmt(cq) : '—'}</td>
           <td class="r td-dim" style="font-size:11px;color:var(--tx2)">${ts != null ? fmt(ts) : '—'}</td>
+          <td class="r td-dim" style="font-size:11px;color:${tped > 0 ? 'var(--wa)' : 'var(--tx2)'}">${tped > 0 ? fmt(tped) : '—'}</td>
+          <td class="r td-dim" style="font-size:11px;font-weight:700;color:${tdisp > 0 ? 'var(--ok)' : 'var(--tx3)'}">${fmt(tdisp)}</td>
           ${admin ? '<td class="pl-sec"></td>' : ''}
         </tr>`;
       }).join('');
       const pr = admin ? precioDe(r.art) : null;
       const clickCls = tallaEntries.length ? '' : ' no-click';
       const chevron  = tallaEntries.length ? `<span class="chv" style="font-size:10px;color:var(--tx3);float:right">▸</span>` : '';
-      return `<tr class="st-row${clickCls}" data-temp="${r.temp}" data-neg="${r.neg||0}" data-prendas="${r.prendas||0}" data-total="${r.total||0}" data-cajall="${r.cajas_total||0}" data-bota="${(r.bota||'').toLowerCase()}" data-q="${r.art} ${r.modelo}" data-pr="${pr ? Math.round(pr) : ''}" ${sucAttrs} ${cajAttrs}>
+      return `<tr class="st-row${clickCls}" data-temp="${r.temp}" data-neg="${r.neg||0}" data-prendas="${r.prendas||0}" data-total="${r.total||0}" data-cajall="${r.cajas_total||0}" data-bota="${(r.bota||'').toLowerCase()}" data-q="${r.art} ${r.modelo}" data-pr="${pr ? Math.round(pr) : ''}" data-ped="${ped}" data-disp="${disp}" ${sucAttrs} ${cajAttrs}>
         <td class="td-code">${artImg(r.art)}${r.art}</td>
         <td><span class="badge ${tc.cls}">T${r.temp}</span></td>
         <td class="td-dim">${r.modelo}</td>
@@ -2695,6 +2715,8 @@ async function secStock() {
         <td class="r td-num">${fmt(r.prendas||0)}</td>
         <td class="r td-dim">${r.cajas_total ? fmt(r.cajas_total) : '—'}</td>
         <td class="r td-num">${r.saldo != null ? fmt(r.saldo) : fmt(r.prendas||0)}</td>
+        <td class="r td-num" style="color:${ped > 0 ? 'var(--wa)' : 'var(--tx3)'}">${ped > 0 ? fmt(ped) : '—'}</td>
+        <td class="r td-num" style="font-weight:700;color:${disp > 0 ? 'var(--ok)' : 'var(--tx3)'}">${fmt(disp)}</td>
         ${admin ? `<td class="r td-num pl-sec">${pr && (r.prendas||0) > 0 ? fmtCLP(Math.round((r.prendas||0) * pr)) : '—'}</td>` : ''}
       </tr>${tallaRows}`;
     }).join('');
@@ -2746,18 +2768,20 @@ async function secStock() {
     </div>
     <div class="tbl-scroll">
       <table>
-        <thead><tr><th data-ord="t">Artículo</th><th data-ord="n">Temp</th><th>Modelo</th><th>Color</th><th class="r" data-ord="n">Stock</th><th class="r" data-ord="n">Cajas</th><th class="r" data-ord="n">Saldo</th>${admin ? '<th class="r pl-sec" data-ord="n" title="Stock × precio neto medio al que se pidió el artículo: sin IVA y no es el costo">Valor aprox.</th>' : ''}</tr></thead>
+        <thead><tr><th data-ord="t">Artículo</th><th data-ord="n">Temp</th><th>Modelo</th><th>Color</th><th class="r" data-ord="n">Stock</th><th class="r" data-ord="n">Cajas</th><th class="r" data-ord="n">Saldo</th><th class="r" data-ord="n" title="Lo que los clientes ya tienen pedido de este artículo y aún no se despacha (es del artículo entero: no cambia con la sucursal)">Pedido</th><th class="r" data-ord="n" title="Stock total menos lo ya pedido: lo que de verdad se puede ofrecer a un cliente">Disponible</th>${admin ? '<th class="r pl-sec" data-ord="n" title="Stock × precio neto medio al que se pidió el artículo: sin IVA y no es el costo">Valor aprox.</th>' : ''}</tr></thead>
         <tbody id="stockBody">${rowsHtml}</tbody>
         <tfoot><tr style="background:var(--sf2);font-weight:700;border-top:2px solid var(--marino)">
           <td>Total</td><td></td><td></td><td></td>
           <td class="r td-num" id="stTotQ"></td>
           <td class="r td-num" id="stTotCaj"></td>
           <td class="r td-num" id="stTotSal"></td>
+          <td class="r td-num" id="stTotPed" style="color:var(--wa)"></td>
+          <td class="r td-num" id="stTotDisp" style="color:var(--ok)"></td>
           ${admin ? '<td class="r td-num pl-sec" id="stTotVal"></td>' : ''}
         </tr></tfoot>
       </table>
     </div>
-    <div class="tbl-foot">Stock = prendas en la bodega · Cajas = las ya embaladas para un cliente · Saldo = lo libre (stock − cajas)${admin ? ' · Valor aprox. = stock × el precio neto medio al que se pidió cada artículo, sin IVA (no es el costo)' : ''}. Toca un artículo para ver sus tallas y un encabezado para ordenar.</div>
+    <div class="tbl-foot">Stock = prendas en la bodega · Cajas = las ya embaladas para un cliente · Saldo = lo libre (stock − cajas) · Pedido = lo que los clientes ya pidieron y no se ha despachado (es del artículo entero y no cambia con la sucursal; las cajas armadas están dentro) · Disponible = stock total − pedido: lo real que se puede ofrecer${admin ? ' · Valor aprox. = stock × el precio neto medio al que se pidió cada artículo, sin IVA (no es el costo)' : ''}. Toca un artículo para ver sus tallas y un encabezado para ordenar.</div>
   </div>`;
 }
 
@@ -13819,7 +13843,7 @@ function bindContent(secId) {
       ov.classList.add('open');
       document.getElementById('vkOvClose').onclick = () => ov.classList.remove('open');
       ov.onclick = e => { if (e.target === ov) ov.classList.remove('open'); };
-      const [toc, pa, con] = await Promise.all([load('traza_oc.json'), load('pedidos_art.json'), load('consumo_oc.json'), load('telas.json')]);
+      const [toc, pa, con, , sbz] = await Promise.all([load('traza_oc.json'), load('pedidos_art.json'), load('consumo_oc.json'), load('telas.json'), load('saldos_bodega.json').catch(() => [])]);
       const ATRX = trzAtrasos(toc);
       const lista = Array.isArray(toc) ? toc : [];
       const mismo = x => String(x.oc).toLowerCase() === String(oc).toLowerCase();
@@ -13865,16 +13889,29 @@ function bindContent(secId) {
          mostrarla en cero (Manu, 04-11-2026: "debería salirme como está cortado por talla"). */
       const ts = col && Array.isArray(col.ts) ? col.ts : null;
       const tc = col && Array.isArray(col.tc) ? col.tc : (ts ? [] : null);
+      /* Stock en bodega del artículo y cuánto ya está pedido, para saber lo que de verdad se puede
+         ofrecer (Manu, 01-12-2026: "mostrar el stock en bodega y de ese stock cuánto ya está solicitado
+         para mandar"). Es por artículo, todas las bodegas; el pedido es lo vendido sin despachar. */
+      const sbr = (Array.isArray(sbz) ? sbz : []).find(x => String(x.art).toUpperCase() === art) || null;
+      const tb = sbr ? [...Array(9)].map((_, i) => (sbr.tallas || {})[String(36 + 2 * i)] || 0) : null;
+      if (tb) while (tb.length && !tb[tb.length - 1]) tb.pop();
+      const tbOk = !!(tb && tb.length);
+      const pedArt = Math.max(0, (col && col.sal) || 0);
+      const stockArt = sbr ? (sbr.prendas || 0) : 0;
+      const dispArt = Math.max(0, stockArt - pedArt);
+      const resumenBod = sbr ? `<div style="padding:0 16px 2px;font-size:13px">En bodega hoy: <b>${fmt(stockArt)}</b> prendas${sbr.cajas_total ? ` <span class="td-dim">(${fmt(sbr.cajas_total)} ya en cajas)</span>` : ''} · pedido sin despachar: <b style="color:var(--wa)">${fmt(pedArt)}</b> · disponible para ofrecer: <b style="color:var(--${dispArt > 0 ? 'ok' : 'er'})">${fmt(dispArt)}</b></div>` : '';
       let tallasHtml;
-      if (tc || ts) {
-        const n = Math.max(tc ? tc.length : 0, ts ? ts.length : 0, 6);
+      if (tc || ts || tbOk) {
+        const n = Math.max(tc ? tc.length : 0, ts ? ts.length : 0, tbOk ? tb.length : 0, 6);
         const cab = [...Array(n)].map((_, i) => `<th class="r">${36 + 2 * i}</th>`).join('');
-        const fila = (nom, arr, fuerte) => arr ? `<tr><td style="font-weight:600">${nom}</td>${[...Array(n)].map((_, i) => `<td class="r ${fuerte ? 'td-num' : 'td-dim'}">${arr[i] ? fmt(arr[i]) : '—'}</td>`).join('')}<td class="r td-num">${fmt(arr.reduce((a, b) => a + (b || 0), 0))}</td></tr>` : '';
+        const fila = (nom, arr, fuerte, color) => arr ? `<tr><td style="font-weight:600">${nom}</td>${[...Array(n)].map((_, i) => `<td class="r ${fuerte ? 'td-num' : 'td-dim'}"${color && arr[i] ? ` style="color:${color}"` : ''}>${arr[i] ? fmt(arr[i]) : '—'}</td>`).join('')}<td class="r td-num"${color ? ` style="color:${color}"` : ''}>${fmt(arr.reduce((a, b) => a + (b || 0), 0))}</td></tr>` : '';
+        const disp = tbOk ? [...Array(n)].map((_, i) => Math.max(0, (tb[i] || 0) - ((ts && ts[i]) || 0))) : null;
         const atributos = [item && item.bota, item && item.tiro, col && col.tela].filter(Boolean).join(' · ');
-        tallasHtml = `<div style="padding:4px 16px 12px"><div style="font-weight:700;margin:8px 0 6px">Corte por talla del artículo ${art}${atributos ? ` <span class="td-dim" style="font-weight:400">· ${atributos}</span>` : ''}</div>
-          <div class="tbl-scroll"><table class="tbl-compacta" style="width:100%"><thead><tr><th>Talla</th>${cab}<th class="r">Total</th></tr></thead><tbody>${fila('Cortadas', tc, true)}${fila('Saldo en bodega', ts, false)}</tbody></table></div>
-          <div class="td-dim" style="font-size:11px;margin-top:6px">${tc ? 'Es por artículo: suma todas sus órdenes, porque el ERP no exporta las tallas por orden.' : 'El ERP no trae el corte por talla de este artículo; se muestra el saldo por talla.'}</div></div>`;
-      } else tallasHtml = '<div class="td-dim" style="padding:8px 16px 14px;font-size:12px">Sin detalle por talla para este artículo en los datos del ERP.</div>';
+        tallasHtml = `<div style="padding:4px 16px 12px"><div style="font-weight:700;margin:8px 0 6px">El artículo ${art}, talla por talla${atributos ? ` <span class="td-dim" style="font-weight:400">· ${atributos}</span>` : ''}</div>
+          ${resumenBod}
+          <div class="tbl-scroll" style="margin-top:6px"><table class="tbl-compacta" style="width:100%"><thead><tr><th>Talla</th>${cab}<th class="r">Total</th></tr></thead><tbody>${fila('Cortadas', tc, true)}${fila('En bodega', tbOk ? tb : null, true)}${fila('Pedido sin despachar', ts, false, 'var(--wa)')}${fila('Disponible', disp, true, 'var(--ok)')}</tbody></table></div>
+          <div class="td-dim" style="font-size:11px;margin-top:6px">Es por artículo (todas sus órdenes y todas las bodegas), porque el ERP no exporta las tallas por orden. Pedido sin despachar = lo que los clientes ya pidieron y aún no sale · Disponible = en bodega − pedido: lo que de verdad se puede ofrecer (las prendas en cajas siguen dentro del pedido).</div></div>`;
+      } else tallasHtml = `${resumenBod ? `<div style="padding:4px 0 2px">${resumenBod}</div>` : ''}<div class="td-dim" style="padding:8px 16px 14px;font-size:12px">Sin detalle por talla para este artículo en los datos del ERP.</div>`;
       // Tela y materiales de esta orden (29-10-2026): consumo_oc.json, del CONSUMOS-OP2.CSV que exporta Adecom
       const escT = s => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;');
       const cx = (con && !Array.isArray(con)) ? con[String(o.oc || '').trim()] : null;
@@ -13883,7 +13920,8 @@ function bindContent(secId) {
           <div class="td-dim" style="font-size:11px;margin-top:6px">${cx.m ? `${fmt(cx.m)} m de tela${cx.m_prenda ? ` · ${cx.m_prenda} m por prenda cortada` : ''} · ` : ''}insumos ${fmtCLP(cx.insumos)}: etiquetas, cierres, botones y embalaje.</div></div>`
         : '<div class="td-dim" style="padding:8px 16px 4px;font-size:12px">Sin consumo de tela registrado para esta orden en el ERP.</div>';
       body.innerHTML = `
-        <div style="display:flex;flex-wrap:wrap;gap:8px;padding:14px 16px 6px">${chip('Tipo', `${o.tipo || '—'}${o.m ? ' ' + o.m : ''}`)}${chip('Orden emitida', o.fecha || '—')}${chip('Programado', fmt(o.prog || 0))}${chip('Cortado', fmt(o.cort || 0))}${chip('A bodega', fmt(o.ent || 0), (o.ent || 0) > 0 ? 'var(--ok)' : '')}${chip('Saldo', fmt(o.saldo || 0), (o.saldo || 0) > 0 ? 'var(--wa)' : '')}${o.totDias ? chip('Días (ERP)', fmt(o.totDias)) : ''}</div>
+        <div style="display:flex;gap:14px;padding:14px 16px 6px;align-items:flex-start"><span class="trz-foto">${artImg(art)}</span>
+        <div style="display:flex;flex-wrap:wrap;gap:8px;align-content:flex-start">${chip('Tipo', `${o.tipo || '—'}${o.m ? ' ' + o.m : ''}`)}${chip('Orden emitida', o.fecha || '—')}${chip('Programado', fmt(o.prog || 0))}${chip('Cortado', fmt(o.cort || 0))}${chip('A bodega', fmt(o.ent || 0), (o.ent || 0) > 0 ? 'var(--ok)' : '')}${chip('Saldo', fmt(o.saldo || 0), (o.saldo || 0) > 0 ? 'var(--wa)' : '')}${o.totDias ? chip('Días (ERP)', fmt(o.totDias)) : ''}</div></div>
         <div style="padding:6px 16px 4px;font-size:13px">${llegada}</div>
         ${o.inc ? `<div style="margin:4px 16px;padding:8px 12px;background:var(--er10);color:var(--er);border-radius:8px;font-size:12px"><b>Incidencia:</b> ${escT(o.inc)}</div>` : ''}
         <div style="padding:6px 16px 4px"><div class="tbl-scroll trz-eta-wrap"><table class="tbl-compacta trz-etapas" style="width:100%"><thead><tr><th>Etapa</th><th>Entró</th><th>Salió</th><th class="r">Días</th><th class="r" title="Los días que debería durar cada etapa según la empresa; el de Corte se cuenta desde que se programó la orden">Estándar</th><th class="r" title="La columna de días que trae el ERP">Días ERP</th><th class="r">Pendiente</th></tr></thead><tbody>${filas}</tbody></table></div>
@@ -14137,7 +14175,7 @@ function bindContent(secId) {
         if (cells[4]) { cells[4].textContent = show ? fmt(qty) : ''; cells[4].style.color = qty < 0 ? 'var(--er)' : ''; }
         if (cells[5]) cells[5].textContent = show ? (cajQty > 0 ? fmt(cajQty) : '—') : '';
         if (cells[6]) cells[6].textContent = show ? fmt(Math.max(0, qty - cajQty)) : '';
-        if (cells[7]) cells[7].textContent = show ? (+row.dataset.vv ? fmtCLP(+row.dataset.vv) : '—') : '';
+        if (cells[9]) cells[9].textContent = show ? (+row.dataset.vv ? fmtCLP(+row.dataset.vv) : '—') : '';
         // Tallas: recalcular según la sucursal elegida y colapsarlas (se vuelven a abrir con un click)
         let sib = row.nextElementSibling;
         while (sib && sib.classList.contains('st-talla-row')) {
@@ -14159,12 +14197,14 @@ function bindContent(secId) {
       const sucName = suc === 'all' ? 'todas las bodegas' : (SUC_NAMES_BIND[suc] || suc);
       poner('stCount', `${fmt(vis)} artículos`);
       // Fila Total al pie: suma de lo que se está viendo (solo muestra, no toca ningún cálculo)
-      let totQ = 0, totC = 0, totS = 0, totV = 0;
+      let totQ = 0, totC = 0, totS = 0, totV = 0, totP = 0, totD = 0;
       for (const row of filasSt) { if (row.style.display === 'none') continue;
         const q = +row.dataset.vq || 0, c = +row.dataset.vc || 0;
-        totQ += q; totC += c; totS += Math.max(0, q - c); totV += +row.dataset.vv || 0; }
+        totQ += q; totC += c; totS += Math.max(0, q - c); totV += +row.dataset.vv || 0;
+        totP += +row.dataset.ped || 0; totD += +row.dataset.disp || 0; }
       poner('stTotQ', fmt(totQ)); poner('stTotCaj', totC ? fmt(totC) : '—');
       poner('stTotSal', fmt(totS)); poner('stTotVal', totV ? fmtCLP(totV) : '—');
+      poner('stTotPed', totP ? fmt(totP) : '—'); poner('stTotDisp', fmt(totD));
       // Que nunca quede duda de qué bodega se está mirando
       poner('stTtl', suc === 'all' ? 'Artículos en todas las bodegas' : `Artículos en ${sucName}`);
       const th = tablaSt.querySelector('thead th.r');
@@ -14192,7 +14232,7 @@ function bindContent(secId) {
     });
     function ordenarSt() {
       const tbody = document.getElementById('stockBody');
-      const clave = row => ({ 0: row.dataset.q, 1: +row.dataset.temp, 5: +row.dataset.vc, 6: (+row.dataset.vq) - (+row.dataset.vc), 7: +row.dataset.vv })[stOrden.col] ?? +row.dataset.vq;
+      const clave = row => ({ 0: row.dataset.q, 1: +row.dataset.temp, 5: +row.dataset.vc, 6: (+row.dataset.vq) - (+row.dataset.vc), 7: +row.dataset.ped, 8: +row.dataset.disp, 9: +row.dataset.vv })[stOrden.col] ?? +row.dataset.vq;
       const grupos = filasSt.map(row => {
         const hijos = [];
         let s = row.nextElementSibling;
@@ -14225,7 +14265,7 @@ function bindContent(secId) {
     document.querySelectorAll('[data-sk]').forEach(card => {
       const ir = () => {
         const k = card.dataset.sk;
-        if (k === 'valor') { document.querySelector('#stNegSegs .seg[data-n="pos"]')?.click(); stOrden = { col: 7, dir: -1 }; ordenarSt(); }
+        if (k === 'valor') { document.querySelector('#stNegSegs .seg[data-n="pos"]')?.click(); stOrden = { col: 9, dir: -1 }; ordenarSt(); }
         else document.querySelector(`#stNegSegs .seg[data-n="${k}"]`)?.click();
         tablaSt.closest('.tbl-card')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
       };
@@ -14281,7 +14321,8 @@ function bindContent(secId) {
       });
       const cols = [...tallas].sort((a, b) => +a - +b);
 
-      const enc = ['Artículo', 'Temporada', 'Modelo', 'Color', 'Bota', 'Stock', 'En cajas', 'Disponible',
+      const enc = ['Artículo', 'Temporada', 'Modelo', 'Color', 'Bota', 'Stock', 'En cajas', 'Saldo (stock − cajas)',
+                   'Pedido sin despachar', 'Disponible real',
                    ...(admin ? ['Valor aprox. (neto)'] : []), ...cols.map(t => 'Talla ' + t)];
       const datos = [enc];
 
@@ -14310,6 +14351,7 @@ function bindContent(secId) {
           { v: +((c[3].textContent || '').replace(/[▸▾]/g, '').trim()) || 0, t: 'n', z: '00' },
           r.dataset.bota || '',
           stock, cajas, stock - cajas,
+          +r.dataset.ped || 0, +r.dataset.disp || 0,
           ...(admin ? [stock > 0 && +r.dataset.pr ? Math.round(stock * +r.dataset.pr) : ''] : []),
           ...cols.map(t => porTalla[t] ?? 0),
         ]);
@@ -14317,7 +14359,7 @@ function bindContent(secId) {
 
       const hoja = XLSX.utils.aoa_to_sheet(datos);
       hoja['!cols'] = [{ wch: 11 }, { wch: 10 }, { wch: 8 }, { wch: 7 }, { wch: 11 },
-                       { wch: 8 }, { wch: 9 }, { wch: 11 }, ...(admin ? [{ wch: 16 }] : []), ...cols.map(() => ({ wch: 8 }))];
+                       { wch: 8 }, { wch: 9 }, { wch: 18 }, { wch: 18 }, { wch: 13 }, ...(admin ? [{ wch: 16 }] : []), ...cols.map(() => ({ wch: 8 }))];
       hoja['!autofilter'] = { ref: XLSX.utils.encode_range({ s: { r: 0, c: 0 }, e: { r: datos.length - 1, c: enc.length - 1 } }) };
       hoja['!freeze'] = { xSplit: 0, ySplit: 1 };
       const libro = XLSX.utils.book_new();
