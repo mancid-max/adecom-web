@@ -4,7 +4,7 @@
 <title>ADECOM</title>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="adecom-build" content="2026-12-02-3">
+<meta name="adecom-build" content="2026-12-02-4">
 <meta name="theme-color" content="#17324D">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -480,6 +480,7 @@ tbody td{padding:9px 16px;white-space:nowrap;vertical-align:middle}
 .st-dia-f{font-weight:700;text-transform:capitalize}
 .st-dia-art{display:inline-flex;align-items:center;gap:8px}
 .st-dia-art .art-thumb{width:28px;height:36px;margin:0}
+.st-mod-head td{background:var(--sf2);border-top:2px solid var(--marino);padding:7px 12px;font-size:13px;color:var(--tx1)}
 .tbl-compacta .art-thumb{width:26px;height:34px;margin-right:6px}
 .tbl-foot{font-size:11px;color:var(--tx3);padding:9px 16px;border-top:1px solid var(--bd)}
 
@@ -2771,6 +2772,11 @@ async function secStock() {
       <div class="segs" id="stSucSegs" style="flex-wrap:wrap;gap:4px">
         <button class="seg on" data-suc="all">Todas</button>
         ${sucList.map(s => `<button class="seg" data-suc="${s}">${SUC_NAMES[s]||s}</button>`).join('')}
+      </div></div>
+      <div class="fgrp"><span class="flbl">Agrupar</span>
+      <div class="segs" id="stAgrup" title="Junta todos los colores de un mismo modelo (ej. 4566: -00, -01, -02) con su subtotal">
+        <button class="seg on" data-g="no">Sin agrupar</button>
+        <button class="seg" data-g="mod">Por modelo</button>
       </div></div>
     </div>
   </div>
@@ -14352,7 +14358,7 @@ function bindContent(secId) {
       // Que nunca quede duda de qué bodega se está mirando
       poner('stTtl', suc === 'all' ? 'Artículos en todas las bodegas' : `Artículos en ${sucName}`);
       const th = tablaSt.querySelector('thead th.r');
-      if (th) th.textContent = suc === 'all' ? 'Stock' : `Stock ${sucName}`;
+      if (th) th.textContent = suc === 'all' ? 'Stock' : `Stock ${String(sucName).replace(/^Stock\s+/i, '')}`;
       poner('sk-pos-val', fmt(prendas)); poner('sk-pos-lbl', `Prendas en ${sucName}`);
       poner('sk-pos-sub', `en ${fmt(cuenta.pos)} artículo${cuenta.pos === 1 ? '' : 's'} · ${fmt(Math.round(prendas / Math.max(1, cuenta.pos)))} por artículo`);
       poner('sk-valor-val', valor ? '≈ ' + fmtM(valor) : '—');
@@ -14374,8 +14380,10 @@ function bindContent(secId) {
       if (!s) { s = document.createElement('span'); s.className = 'si'; th.appendChild(s); }
       s.textContent = stOrden.col === i ? (stOrden.dir === 1 ? ' ▲' : ' ▼') : ' ↕';
     });
+    const nCols = tablaSt.querySelectorAll('thead th').length;
     function ordenarSt() {
       const tbody = document.getElementById('stockBody');
+      tbody.querySelectorAll('tr.st-mod-head').forEach(h => h.remove());   // limpio títulos de modelo previos
       const clave = row => ({ 0: row.dataset.q, 1: +row.dataset.temp, 5: +row.dataset.vc, 6: (+row.dataset.vq) - (+row.dataset.vc), 7: +row.dataset.ped, 8: +row.dataset.disp, 9: +row.dataset.vv })[stOrden.col] ?? +row.dataset.vq;
       const grupos = filasSt.map(row => {
         const hijos = [];
@@ -14383,6 +14391,27 @@ function bindContent(secId) {
         while (s && s.classList.contains('st-talla-row')) { hijos.push(s); s = s.nextElementSibling; }
         return { row, hijos, k: clave(row) };
       });
+      // Agrupar por modelo: junta los colores del mismo base (ej. 4566: -00, -01, -02) con su subtotal
+      if (document.querySelector('#stAgrup .seg.on')?.dataset.g === 'mod') {
+        const visibles = grupos.filter(g => g.row.style.display !== 'none');
+        const ocultas = grupos.filter(g => g.row.style.display === 'none');
+        const byMod = new Map();
+        for (const g of visibles) { const base = (g.row.dataset.q || '').trim().slice(2, 6); (byMod.get(base) || byMod.set(base, []).get(base)).push(g); }
+        const mods = [...byMod.entries()].map(([base, gs]) => ({ base, gs, tot: gs.reduce((a, g) => a + (+g.row.dataset.vq || 0), 0) }))
+          .sort((a, b) => b.tot - a.tot);
+        for (const m of mods) {
+          let q = 0, c = 0, ped = 0, disp = 0, val = 0;
+          for (const g of m.gs) { const r = g.row; q += +r.dataset.vq || 0; c += +r.dataset.vc || 0; ped += +r.dataset.ped || 0; disp += +r.dataset.disp || 0; val += +r.dataset.vv || 0; }
+          const h = document.createElement('tr'); h.className = 'st-mod-head pl-grupo';
+          h.innerHTML = `<td colspan="${nCols}"><b>Modelo ${m.base}</b> · ${m.gs.length} color${m.gs.length === 1 ? '' : 'es'} · stock <b>${fmt(q)}</b>${ped ? ` · pedido <b style="color:var(--wa)">${fmt(ped)}</b>` : ''} · disponible <b style="color:var(--ok)">${fmt(disp)}</b>${admin && val ? ` · ${fmtCLP(val)}` : ''}</td>`;
+          tbody.appendChild(h);
+          m.gs.sort((a, b) => String(a.row.dataset.q).localeCompare(String(b.row.dataset.q), 'es'));   // colores en orden
+          m.gs.forEach(g => { tbody.appendChild(g.row); g.hijos.forEach(x => tbody.appendChild(x)); });
+        }
+        ocultas.forEach(g => { tbody.appendChild(g.row); g.hijos.forEach(x => tbody.appendChild(x)); });   // las filtradas, al final, ocultas
+        iconos();
+        return;
+      }
       grupos.sort((a, b) => (typeof a.k === 'string' ? String(a.k).localeCompare(String(b.k), 'es') : a.k - b.k) * stOrden.dir);
       grupos.forEach(({ row, hijos }) => { tbody.appendChild(row); hijos.forEach(h => tbody.appendChild(h)); });
       iconos();
@@ -14399,7 +14428,7 @@ function bindContent(secId) {
       document.querySelectorAll('#stSucSegs .seg').forEach(x => x.classList.remove('on'));
       b.classList.add('on'); applyStockFilters();
     }));
-    ['stTempSegs', 'stNegSegs'].forEach(id => document.querySelectorAll(`#${id} .seg`).forEach(b => b.addEventListener('click', () => {
+    ['stTempSegs', 'stNegSegs', 'stAgrup'].forEach(id => document.querySelectorAll(`#${id} .seg`).forEach(b => b.addEventListener('click', () => {
       document.querySelectorAll(`#${id} .seg`).forEach(x => x.classList.remove('on'));
       b.classList.add('on'); applyStockFilters();
     })));
