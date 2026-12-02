@@ -4,7 +4,7 @@
 <title>ADECOM</title>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="adecom-build" content="2026-12-02-5">
+<meta name="adecom-build" content="2026-12-02-6">
 <meta name="theme-color" content="#17324D">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -14323,6 +14323,7 @@ function bindContent(secId) {
         const qty = modo === 'neg' ? qNeg : qPos;
         const show = alcance && tempOk && (modo === 'rev' ? !!row.dataset.prob : modo === 'neg' ? qNeg < 0 : modo === 'caj' ? qPos > 0 && cajQty > 0 : qPos > 0);
         row.style.display = show ? '' : 'none';
+        row.dataset.pass = show ? '1' : '';   // pasa el filtro, aparte del display (el acordeón por modelo oculta sin "despasar")
         row.dataset.vq = qty; row.dataset.vc = cajQty; row.dataset.vv = pr && qty > 0 ? Math.round(qty * pr) : 0;
         const cells = row.cells;
         if (cells[4]) { cells[4].textContent = show ? fmt(qty) : ''; cells[4].style.color = qty < 0 ? 'var(--er)' : ''; }
@@ -14396,8 +14397,8 @@ function bindContent(secId) {
       });
       // Agrupar por modelo: junta los colores del mismo base (ej. 4566: -00, -01, -02) con su subtotal
       if (document.querySelector('#stAgrup .seg.on')?.dataset.g === 'mod') {
-        const visibles = grupos.filter(g => g.row.style.display !== 'none');
-        const ocultas = grupos.filter(g => g.row.style.display === 'none');
+        const visibles = grupos.filter(g => g.row.dataset.pass === '1');   // pasan el filtro (no depende del colapso)
+        const ocultas = grupos.filter(g => g.row.dataset.pass !== '1');
         const byMod = new Map();
         for (const g of visibles) { const base = (g.row.dataset.q || '').trim().slice(2, 6); (byMod.get(base) || byMod.set(base, []).get(base)).push(g); }
         const mods = [...byMod.entries()].map(([base, gs]) => ({ base, gs, tot: gs.reduce((a, g) => a + (+g.row.dataset.vq || 0), 0) }))
@@ -14487,7 +14488,7 @@ function bindContent(secId) {
       const suc = document.querySelector('#stSucSegs .seg.on')?.dataset.suc || 'all';
       const sucName = (suc === 'all' ? 'Todas las bodegas' : (SUC_NAMES_BIND[suc] || suc))
         .replace(/^Stock\s+/i, '');   // "Stock Perú" -> "Perú", si no el archivo quedaba "Stock Stock Perú"
-      const filas = [...document.querySelectorAll('#stockBody tr.st-row')].filter(r => r.style.display !== 'none');
+      const filas = [...document.querySelectorAll('#stockBody tr.st-row')].filter(r => r.dataset.pass === '1' || (r.dataset.pass === undefined && r.style.display !== 'none'));
       if (!filas.length) return;
       if (typeof XLSX === 'undefined') { alert('No se pudo cargar el generador de Excel. Revisa la conexión y vuelve a intentar.'); return; }
 
