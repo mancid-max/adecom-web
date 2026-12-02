@@ -4,7 +4,7 @@
 <title>ADECOM</title>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="adecom-build" content="2026-12-02-1">
+<meta name="adecom-build" content="2026-12-02-2">
 <meta name="theme-color" content="#17324D">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -476,6 +476,10 @@ tbody td{padding:9px 16px;white-space:nowrap;vertical-align:middle}
 .st-prob.p-neg{background:var(--er10);color:var(--er)}
 .st-prob.p-fant{background:#ede9fe;color:#6d28d9}
 .st-prob.p-cajas{background:var(--wa10);color:var(--wa)}
+.st-dia td{background:var(--sf2);border-top:2px solid var(--bd);padding:6px 12px}
+.st-dia-f{font-weight:700;text-transform:capitalize}
+.st-dia-art{display:inline-flex;align-items:center;gap:8px}
+.st-dia-art .art-thumb{width:28px;height:36px;margin:0}
 .tbl-compacta .art-thumb{width:26px;height:34px;margin-right:6px}
 .tbl-foot{font-size:11px;color:var(--tx3);padding:9px 16px;border-top:1px solid var(--bd)}
 
@@ -2673,13 +2677,26 @@ async function secStock() {
   const caidasHtml = (() => {
     if (!caidasDias.length) return '';
     const porDia = caidasDias.map(d => ({ d, rows: caidas.filter(c => c.iso === d) }));
-    const filas = porDia.map(({ d, rows }) => rows.map((c, i) => `
-      <tr${admin ? ` style="cursor:pointer" onclick="erpFichaArt('${esc(String(c.art).slice(2, 6))}')"` : ''}>
-        <td>${i === 0 ? `<b>${d === hoyIsoSt ? 'Hoy' : esc(c.dmy)}</b><div class="td-dim" style="font-size:11px">${fmt(rows.reduce((s, x) => s + x.u, 0))} prendas</div>` : `<span class="td-dim">${d === hoyIsoSt ? 'Hoy' : esc(c.dmy)}</span>`}</td>
-        <td class="td-dim">${esc(c.oc.replace(/^0+/, ''))}${c.muestra ? ' <span class="erp-etq" style="font-size:9px">MUESTRA</span>' : ''}</td>
-        <td class="td-code">${esc(c.art)}</td>
-        <td class="r td-num">${fmt(c.u)}</td>
-      </tr>`).join('')).join('');
+    /* Una fila-título por día (con su total y cuántas órdenes) y debajo los artículos con foto,
+       en vez de repetir la fecha en cada fila (Manu, 02-12-2026: "el dato está muy desordenado"). */
+    const DIAS_SEM = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
+    const MESES_AB = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
+    const diaLbl = iso => {
+      if (iso === hoyIsoSt) return 'Hoy';
+      const d = new Date(iso + 'T12:00:00');
+      return `${DIAS_SEM[d.getDay()]} ${d.getDate()} ${MESES_AB[d.getMonth()]}`;
+    };
+    const filas = porDia.map(({ d, rows }) => {
+      const totU = rows.reduce((s, x) => s + x.u, 0);
+      const cab = `<tr class="pl-grupo st-dia"><td colspan="3"><span class="st-dia-f">${esc(diaLbl(d))}</span><span class="td-dim" style="font-weight:400"> · ${fmt(totU)} prendas · ${rows.length} ${rows.length === 1 ? 'orden' : 'órdenes'}</span></td></tr>`;
+      const arts = rows.map(c => `
+        <tr${admin ? ` style="cursor:pointer" onclick="erpFichaArt('${esc(String(c.art).slice(2, 6))}')"` : ''}>
+          <td class="td-code"><span class="st-dia-art">${artImg(c.art)}<span>${esc(c.art)}</span>${c.muestra ? ' <span class="erp-etq" style="font-size:9px">MUESTRA</span>' : ''}</span></td>
+          <td class="td-dim" style="font-family:'IBM Plex Mono','SFMono-Regular',monospace">${esc(c.oc.replace(/^0+/, ''))}</td>
+          <td class="r td-num" style="font-weight:600">${fmt(c.u)}</td>
+        </tr>`).join('');
+      return cab + arts;
+    }).join('');
     return `
   <div class="tbl-card" style="margin-bottom:14px">
     <div class="tbl-head xl-head">
@@ -2690,7 +2707,7 @@ async function secStock() {
     </div>
     <div class="tbl-scroll" style="max-height:420px">
       <table>
-        <thead><tr><th>Día</th><th>OC</th><th data-ord="t">Artículo</th><th class="r" data-ord="n">Prendas</th></tr></thead>
+        <thead><tr><th style="width:52%">Artículo</th><th style="width:28%">OC</th><th class="r" style="width:20%">Prendas</th></tr></thead>
         <tbody>${filas}</tbody>
       </table>
     </div>
