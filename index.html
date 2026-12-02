@@ -4,7 +4,7 @@
 <title>ADECOM</title>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="adecom-build" content="2026-12-02-4">
+<meta name="adecom-build" content="2026-12-02-5">
 <meta name="theme-color" content="#17324D">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -481,6 +481,8 @@ tbody td{padding:9px 16px;white-space:nowrap;vertical-align:middle}
 .st-dia-art{display:inline-flex;align-items:center;gap:8px}
 .st-dia-art .art-thumb{width:28px;height:36px;margin:0}
 .st-mod-head td{background:var(--sf2);border-top:2px solid var(--marino);padding:7px 12px;font-size:13px;color:var(--tx1)}
+.st-mod-head:hover td{background:var(--ac10)}
+.st-mod-chv{display:inline-block;width:12px;color:var(--tx3);font-size:11px}
 .tbl-compacta .art-thumb{width:26px;height:34px;margin-right:6px}
 .tbl-foot{font-size:11px;color:var(--tx3);padding:9px 16px;border-top:1px solid var(--bd)}
 
@@ -14287,6 +14289,7 @@ function bindContent(secId) {
     const filasSt = [...document.querySelectorAll('#stockBody tr.st-row')];
     const tablaSt = document.getElementById('stockBody').closest('table');
     let stOrden = { col: 4, dir: -1 };   // el que más stock tiene arriba
+    const stModExpand = new Set();        // qué modelos están abiertos en "Agrupar por modelo" (acordeón)
     const poner = (id, txt) => { const el = document.getElementById(id); if (el) el.textContent = txt; };
     function applyStockFilters() {
       const suc  = document.querySelector('#stSucSegs .seg.on')?.dataset.suc  || 'all';
@@ -14402,11 +14405,17 @@ function bindContent(secId) {
         for (const m of mods) {
           let q = 0, c = 0, ped = 0, disp = 0, val = 0;
           for (const g of m.gs) { const r = g.row; q += +r.dataset.vq || 0; c += +r.dataset.vc || 0; ped += +r.dataset.ped || 0; disp += +r.dataset.disp || 0; val += +r.dataset.vv || 0; }
-          const h = document.createElement('tr'); h.className = 'st-mod-head pl-grupo';
-          h.innerHTML = `<td colspan="${nCols}"><b>Modelo ${m.base}</b> · ${m.gs.length} color${m.gs.length === 1 ? '' : 'es'} · stock <b>${fmt(q)}</b>${ped ? ` · pedido <b style="color:var(--wa)">${fmt(ped)}</b>` : ''} · disponible <b style="color:var(--ok)">${fmt(disp)}</b>${admin && val ? ` · ${fmtCLP(val)}` : ''}</td>`;
+          const abierto = stModExpand.has(m.base);
+          const h = document.createElement('tr'); h.className = 'st-mod-head pl-grupo'; h.style.cursor = 'pointer';
+          h.innerHTML = `<td colspan="${nCols}"><span class="st-mod-chv">${abierto ? '▾' : '▸'}</span> <b>Modelo ${m.base}</b> · ${m.gs.length} color${m.gs.length === 1 ? '' : 'es'} · stock <b>${fmt(q)}</b>${ped ? ` · pedido <b style="color:var(--wa)">${fmt(ped)}</b>` : ''} · disponible <b style="color:var(--ok)">${fmt(disp)}</b>${admin && val ? ` · ${fmtCLP(val)}` : ''}</td>`;
+          h.addEventListener('click', () => { if (stModExpand.has(m.base)) stModExpand.delete(m.base); else stModExpand.add(m.base); ordenarSt(); });
           tbody.appendChild(h);
           m.gs.sort((a, b) => String(a.row.dataset.q).localeCompare(String(b.row.dataset.q), 'es'));   // colores en orden
-          m.gs.forEach(g => { tbody.appendChild(g.row); g.hijos.forEach(x => tbody.appendChild(x)); });
+          m.gs.forEach(g => {
+            g.row.style.display = abierto ? '' : 'none';                 // colapsado: solo se ve el título del modelo
+            g.hijos.forEach(x => { x.style.display = 'none'; });         // las tallas siguen cerradas hasta tocar el color
+            tbody.appendChild(g.row); g.hijos.forEach(x => tbody.appendChild(x));
+          });
         }
         ocultas.forEach(g => { tbody.appendChild(g.row); g.hijos.forEach(x => tbody.appendChild(x)); });   // las filtradas, al final, ocultas
         iconos();
