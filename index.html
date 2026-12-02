@@ -4,7 +4,7 @@
 <title>ADECOM</title>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="adecom-build" content="2026-12-01-3">
+<meta name="adecom-build" content="2026-12-02-1">
 <meta name="theme-color" content="#17324D">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -472,6 +472,10 @@ tbody td{padding:9px 16px;white-space:nowrap;vertical-align:middle}
 .art-thumb.art-ref{opacity:.55;filter:saturate(.75)}
 .trz-foto .art-thumb{width:86px;height:112px;object-fit:cover;border-radius:8px;margin:0}
 .trz-foto:empty{display:none}
+.st-prob{display:inline-block;font-size:10px;font-weight:700;border-radius:99px;padding:1px 7px;margin-left:7px;vertical-align:middle;cursor:help;white-space:nowrap}
+.st-prob.p-neg{background:var(--er10);color:var(--er)}
+.st-prob.p-fant{background:#ede9fe;color:#6d28d9}
+.st-prob.p-cajas{background:var(--wa10);color:var(--wa)}
 .tbl-compacta .art-thumb{width:26px;height:34px;margin-right:6px}
 .tbl-foot{font-size:11px;color:var(--tx3);padding:9px 16px;border-top:1px solid var(--bd)}
 
@@ -2703,6 +2707,26 @@ async function secStock() {
     for (const m of (it.modelos || []))
       PED['01' + it.base + String(m.mod).padStart(2, '0')] = { sal: Math.max(0, m.sal || 0), ts: Array.isArray(m.ts) ? m.ts : [] };
 
+  /* Revisar: marca los artículos con un problema de DATO y le pone su motivo probable (Manu,
+     02-12-2026: "son muchos que tienen problemas y no sabemos cuál sería el motivo"). Tres tipos:
+     negativo (el ERP descontó más de lo que entró), fantasma (código con stock pero sin pedidos,
+     precio ni producción — como el 01420080) y cajas>stock (más embalado que existencia). No es
+     "stock viejo" ni "sin trazabilidad", que no son errores. Solo marca; no cambia ningún cálculo. */
+  const ST_PROD = new Set();
+  for (const o of (Array.isArray(toc) ? toc : [])) ST_PROD.add(String(o.articulo || '').slice(0, 8));
+  const ST_PEDBASE = new Set((Array.isArray(pa) ? pa : []).map(it => String(it.base)));
+  const ST_PROB_TXT = { neg: '⚠ Negativo', fant: '⚠ Fantasma', cajas: '⚠ Cajas>stock' };
+  function stProblema(r) {
+    const pren = r.prendas || 0;
+    if (pren < 0) return ['neg', 'Negativo: el ERP descontó más de lo que entró (una salida o traspaso sin su ingreso). Hay que regularizarlo en bodega.'];
+    if ((r.cajas_total || 0) > pren) return ['cajas', 'Hay más prendas embaladas en cajas que en existencia: el embalaje quedó mal registrado en el ERP.'];
+    const precio = (admin ? precioDe(r.art) : null) != null;
+    const pedido = ST_PEDBASE.has(String(r.art).slice(2, 6));
+    const prod = ST_PROD.has(String(r.art));
+    if (pren > 0 && !precio && !pedido && !prod) return ['fant', 'No parece un artículo real: tiene stock pero nunca se pidió, no tiene precio y no aparece en producción. Probable código comodín o un ingreso de bodega mal cargado.'];
+    return [null, ''];
+  }
+
   // Filas de tabla — atributos data-s01, data-s04, etc. por sucursal
   const rowsHtml = data
     .toSorted((a,b) => (b.prendas||0) - (a.prendas||0))
@@ -2735,10 +2759,11 @@ async function secStock() {
         </tr>`;
       }).join('');
       const pr = admin ? precioDe(r.art) : null;
+      const [prob, motivo] = admin ? stProblema(r) : [null, ''];
       const clickCls = tallaEntries.length ? '' : ' no-click';
       const chevron  = tallaEntries.length ? `<span class="chv" style="font-size:10px;color:var(--tx3);float:right">▸</span>` : '';
-      return `<tr class="st-row${clickCls}" data-temp="${r.temp}" data-neg="${r.neg||0}" data-prendas="${r.prendas||0}" data-total="${r.total||0}" data-cajall="${r.cajas_total||0}" data-bota="${(r.bota||'').toLowerCase()}" data-q="${r.art} ${r.modelo}" data-pr="${pr ? Math.round(pr) : ''}" data-ped="${ped}" data-disp="${disp}" ${sucAttrs} ${cajAttrs}>
-        <td class="td-code">${artImg(r.art)}${r.art}</td>
+      return `<tr class="st-row${clickCls}" data-temp="${r.temp}" data-neg="${r.neg||0}" data-prendas="${r.prendas||0}" data-total="${r.total||0}" data-cajall="${r.cajas_total||0}" data-bota="${(r.bota||'').toLowerCase()}" data-q="${r.art} ${r.modelo}" data-pr="${pr ? Math.round(pr) : ''}" data-ped="${ped}" data-disp="${disp}" data-prob="${prob || ''}" ${sucAttrs} ${cajAttrs}>
+        <td class="td-code">${artImg(r.art)}${r.art}${prob ? ` <span class="st-prob p-${prob}" title="${esc(motivo)}">${ST_PROB_TXT[prob]}</span>` : ''}</td>
         <td><span class="badge ${tc.cls}">T${r.temp}</span></td>
         <td class="td-dim">${r.modelo}</td>
         <td class="td-dim">${r.color}${chevron}</td>
@@ -2762,6 +2787,7 @@ async function secStock() {
         <button class="seg on" data-n="pos">Con stock <span class="db-n">${fmt(artConStock)}</span></button>
         <button class="seg" data-n="caj" title="Artículos con prendas ya embaladas para un cliente">En cajas <span class="db-n"></span></button>
         ${admin ? '<button class="seg" data-n="neg" title="Artículos con stock negativo en el ERP: hay que corregirlos">Negativo <span class="db-n"></span></button>' : ''}
+        ${admin ? '<button class="seg" data-n="rev" title="Artículos con un problema de dato (negativo, fantasma o cajas>stock); cada uno muestra su motivo">⚠ Revisar <span class="db-n"></span></button>' : ''}
       </div></div>
       ${botas.length ? `<div class="fgrp"><span class="flbl">Tipo</span>
       <select id="stBotaSel" style="padding:5px 12px;border:1px solid var(--bd);border-radius:var(--rsm);background:var(--sf);color:var(--tx1);font-size:13px;cursor:pointer;outline:none">
@@ -14177,7 +14203,7 @@ function bindContent(secId) {
       const bota = document.getElementById('stBotaSel')?.value || 'all';
       const q    = (document.getElementById('stSearch')?.value || '').toLowerCase().trim();
       // Las tarjetas y las cuentas de "Ver" van con la sucursal, la temporada, el tipo y la búsqueda; el gráfico, sin la temporada
-      const cuenta = { pos: 0, caj: 0, neg: 0 }, porTemp = {};
+      const cuenta = { pos: 0, caj: 0, neg: 0, rev: 0 }, porTemp = {};
       let vis = 0, prendas = 0, valor = 0, sinPrecio = 0, sinPrecioU = 0, enCajas = 0;
       for (const row of filasSt) {
         const tempOk = temp === 'all' ? true
@@ -14196,9 +14222,10 @@ function bindContent(secId) {
           if (qPos > 0) { cuenta.pos++; prendas += qPos; if (pr) valor += qPos * pr; else { sinPrecio++; sinPrecioU += qPos; } }
           if (qPos > 0 && cajQty > 0) { cuenta.caj++; enCajas += Math.min(qPos, cajQty); }
           if (qNeg < 0) cuenta.neg++;
+          if (row.dataset.prob) cuenta.rev++;
         }
         const qty = modo === 'neg' ? qNeg : qPos;
-        const show = alcance && tempOk && (modo === 'neg' ? qNeg < 0 : modo === 'caj' ? qPos > 0 && cajQty > 0 : qPos > 0);
+        const show = alcance && tempOk && (modo === 'rev' ? !!row.dataset.prob : modo === 'neg' ? qNeg < 0 : modo === 'caj' ? qPos > 0 && cajQty > 0 : qPos > 0);
         row.style.display = show ? '' : 'none';
         row.dataset.vq = qty; row.dataset.vc = cajQty; row.dataset.vv = pr && qty > 0 ? Math.round(qty * pr) : 0;
         const cells = row.cells;
@@ -14358,7 +14385,7 @@ function bindContent(secId) {
 
       for (const r of filas) {
         const c = r.cells;
-        const art = (c[0].textContent || '').trim();
+        const art = (r.dataset.q || '').trim().split(/\s+/)[0] || (c[0].textContent || '').replace(/⚠.*/, '').trim();
         // Con una sucursal elegida se usan sus cifras; con Todas, los totales de la fila
         const stock = suc === 'all' ? (parseInt(r.dataset.prendas) || 0) : (parseInt(r.dataset['s' + suc]) || 0);
         const cajas = suc === 'all' ? (parseInt(r.dataset.cajall) || 0) : (parseInt(r.dataset['caj' + suc]) || 0);
