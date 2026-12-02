@@ -4,7 +4,7 @@
 <title>ADECOM</title>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="adecom-build" content="2026-12-02-2">
+<meta name="adecom-build" content="2026-12-02-3">
 <meta name="theme-color" content="#17324D">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -1186,6 +1186,10 @@ body.menu-oculto .fbar.fija{left:24px}
     <button class="nav-item" data-sec="stock" data-ttl="Stock Bodega">
       <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><polyline points="3.27 6.96 12 12.01 20.73 6.96"/><line x1="12" y1="22.08" x2="12" y2="12"/></svg>
       Stock Bodega
+    </button>
+    <button class="nav-item" data-sec="entradas" data-ttl="Entradas a bodega">
+      <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><polyline points="12 3 12 13"/><polyline points="8.5 9.5 12 13 15.5 9.5"/></svg>
+      Entradas a bodega
     </button>
     <button class="nav-item" data-sec="cajas" data-ttl="Cajas en Bodega" data-admin-only>
       <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="16.5" y1="9.4" x2="7.5" y2="4.21"/><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><polyline points="3.27 6.96 12 12.01 20.73 6.96"/><line x1="12" y1="22.08" x2="12" y2="12"/></svg>
@@ -2656,64 +2660,8 @@ async function secStock() {
   const totalPrendas = data.reduce((s,r) => s + (r.prendas||0), 0);
   const artConStock  = data.filter(r => (r.prendas||0) > 0).length;
 
-  /* Qué cayó en bodega, día a día (Manu, 26-11: "la idea de esto es saber qué cae en bodega por día"):
-     la fecha en que la orden terminó Terminación según el ERP ≈ el día en que sus prendas entregadas
-     llegaron a bodega — el mismo criterio del "A bodega" del Panel BI. El ERP suele anotar con un día
-     de desfase, así que "ayer" suele traer lo de hoy. */
+  // "Qué cae en bodega" se movió a su propia sección (secEntradas), con filtros por fecha (Manu, 02-12-2026).
   const esc = s => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
-  const caidas = [];
-  for (const o of (Array.isArray(toc) ? toc : [])) {
-    if ((o.ent || 0) <= 0) continue;
-    const t = (o.stages || []).find(s => s.name === 'Terminacion');
-    const f = t && t.fin && /^\d{2}\/\d{2}\/\d{4}$/.test(t.fin) ? t.fin : '';
-    if (!f) continue;
-    caidas.push({ iso: f.slice(6) + '-' + f.slice(3, 5) + '-' + f.slice(0, 2), dmy: f.slice(0, 5),
-                  oc: (o.oc || '').trim(), art: (o.articulo || '').trim(), u: o.ent || 0,
-                  muestra: /MUESTRA|SET/i.test(o.tipo || '') });
-  }
-  caidas.sort((a, b) => a.iso < b.iso ? 1 : a.iso > b.iso ? -1 : b.u - a.u);
-  const caidasDias = [...new Set(caidas.map(c => c.iso))].slice(0, 10);
-  const hoyIsoSt = new Date().toLocaleDateString('en-CA');
-  const caidasHtml = (() => {
-    if (!caidasDias.length) return '';
-    const porDia = caidasDias.map(d => ({ d, rows: caidas.filter(c => c.iso === d) }));
-    /* Una fila-título por día (con su total y cuántas órdenes) y debajo los artículos con foto,
-       en vez de repetir la fecha en cada fila (Manu, 02-12-2026: "el dato está muy desordenado"). */
-    const DIAS_SEM = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
-    const MESES_AB = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
-    const diaLbl = iso => {
-      if (iso === hoyIsoSt) return 'Hoy';
-      const d = new Date(iso + 'T12:00:00');
-      return `${DIAS_SEM[d.getDay()]} ${d.getDate()} ${MESES_AB[d.getMonth()]}`;
-    };
-    const filas = porDia.map(({ d, rows }) => {
-      const totU = rows.reduce((s, x) => s + x.u, 0);
-      const cab = `<tr class="pl-grupo st-dia"><td colspan="3"><span class="st-dia-f">${esc(diaLbl(d))}</span><span class="td-dim" style="font-weight:400"> · ${fmt(totU)} prendas · ${rows.length} ${rows.length === 1 ? 'orden' : 'órdenes'}</span></td></tr>`;
-      const arts = rows.map(c => `
-        <tr${admin ? ` style="cursor:pointer" onclick="erpFichaArt('${esc(String(c.art).slice(2, 6))}')"` : ''}>
-          <td class="td-code"><span class="st-dia-art">${artImg(c.art)}<span>${esc(c.art)}</span>${c.muestra ? ' <span class="erp-etq" style="font-size:9px">MUESTRA</span>' : ''}</span></td>
-          <td class="td-dim" style="font-family:'IBM Plex Mono','SFMono-Regular',monospace">${esc(c.oc.replace(/^0+/, ''))}</td>
-          <td class="r td-num" style="font-weight:600">${fmt(c.u)}</td>
-        </tr>`).join('');
-      return cab + arts;
-    }).join('');
-    return `
-  <div class="tbl-card" style="margin-bottom:14px">
-    <div class="tbl-head xl-head">
-      <div class="xl-izq"><div class="card-ttl" style="margin:0">Qué cayó en bodega, día a día</div>
-        <div class="card-sub" style="margin:2px 0 0">Órdenes que terminaron Terminación ese día según el ERP, con sus prendas entregadas · últimos ${caidasDias.length} días con ingresos${admin ? ' · toca una fila para abrir el artículo' : ''}</div></div>
-      ${btnExcel()}
-      <div class="xl-der"><span class="td-dim">${fmt(porDia.reduce((s, x) => s + x.rows.reduce((a, c) => a + c.u, 0), 0))} prendas</span></div>
-    </div>
-    <div class="tbl-scroll" style="max-height:420px">
-      <table>
-        <thead><tr><th style="width:52%">Artículo</th><th style="width:28%">OC</th><th class="r" style="width:20%">Prendas</th></tr></thead>
-        <tbody>${filas}</tbody>
-      </table>
-    </div>
-    <div class="tbl-foot">El ERP suele anotar los movimientos con un día de desfase: lo que cayó hoy puede aparecer recién mañana.</div>
-  </div>`;
-  })();
 
   /* Lo ya pedido por los clientes y sin despachar, por artículo y por talla (Manu, 01-12-2026:
      "de ese saldo cuánto ya está pedido, y así poder mandarle al cliente lo real"). Es el saldo de
@@ -2832,7 +2780,6 @@ async function secStock() {
     ${tarjeta('caj', 'Ya en cajas', 'var(--wa)', 'Ver cuáles')}
     ${admin ? tarjeta('neg', 'Con stock negativo', 'var(--er)', 'Ver cuáles') : ''}
   </div>
-  ${caidasHtml}
   <div class="tbl-card">
     <div class="tbl-head xl-head">
       <div class="xl-izq"><div class="card-ttl" style="margin:0" id="stTtl">Artículos en bodega</div></div>
@@ -2855,6 +2802,93 @@ async function secStock() {
       </table>
     </div>
     <div class="tbl-foot">Stock = prendas en la bodega · Cajas = las ya embaladas para un cliente · Saldo = lo libre (stock − cajas) · Pedido = lo que los clientes ya pidieron y no se ha despachado (es del artículo entero y no cambia con la sucursal; las cajas armadas están dentro) · Disponible = stock total − pedido: lo real que se puede ofrecer${admin ? ' · Valor aprox. = stock × el precio neto medio al que se pidió cada artículo, sin IVA (no es el costo)' : ''}. Toca un artículo para ver sus tallas y un encabezado para ordenar.</div>
+  </div>`;
+}
+
+/* ── ENTRADAS A BODEGA ──────────────────────────────────────────
+   "Qué cae en bodega" como sección propia con filtros por fecha (Manu, 02-12-2026: "dejarlo como
+   una sección aparte… vamos a tener que colocarle filtros por fecha"). La entrada = la orden terminó
+   Terminación ese día según el ERP, con sus prendas entregadas (mismo criterio del "A bodega"). */
+let ENT_CAIDAS = [];
+const ENT_DIAS = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
+const ENT_MES  = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
+function entLblDia(iso) {
+  if (iso === new Date().toLocaleDateString('en-CA')) return 'Hoy';
+  const d = new Date(iso + 'T12:00:00');
+  return `${ENT_DIAS[d.getDay()]} ${d.getDate()} ${ENT_MES[d.getMonth()]}`;
+}
+function entFilas(rows, admin) {
+  const esc = s => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
+  if (!rows.length) return '<tr><td colspan="3" style="text-align:center;padding:28px;color:var(--tx3)">Sin entradas a bodega en este período</td></tr>';
+  const dias = [...new Set(rows.map(c => c.iso))].sort().reverse();
+  return dias.map(d => {
+    const rs = rows.filter(c => c.iso === d);
+    const tot = rs.reduce((s, x) => s + x.u, 0);
+    const cab = `<tr class="pl-grupo st-dia"><td colspan="3"><span class="st-dia-f">${esc(entLblDia(d))}</span><span class="td-dim" style="font-weight:400"> · ${fmt(tot)} prendas · ${rs.length} ${rs.length === 1 ? 'orden' : 'órdenes'}</span></td></tr>`;
+    const arts = rs.map(c => `
+      <tr${admin ? ` style="cursor:pointer" onclick="erpFichaArt('${esc(String(c.art).slice(2, 6))}')"` : ''}>
+        <td class="td-code"><span class="st-dia-art">${artImg(c.art)}<span>${esc(c.art)}</span>${c.muestra ? ' <span class="erp-etq" style="font-size:9px">MUESTRA</span>' : ''}</span></td>
+        <td class="td-dim" style="font-family:'IBM Plex Mono','SFMono-Regular',monospace">${esc(c.oc.replace(/^0+/, ''))}</td>
+        <td class="r td-num" style="font-weight:600">${fmt(c.u)}</td>
+      </tr>`).join('');
+    return cab + arts;
+  }).join('');
+}
+async function secEntradas() {
+  const toc = await load('traza_oc.json').catch(() => []);
+  const admin = !window._bodegaMode;
+  ENT_CAIDAS = [];
+  for (const o of (Array.isArray(toc) ? toc : [])) {
+    if ((o.ent || 0) <= 0) continue;
+    const t = (o.stages || []).find(s => s.name === 'Terminacion');
+    const f = t && t.fin && /^\d{2}\/\d{2}\/\d{4}$/.test(t.fin) ? t.fin : '';
+    if (!f) continue;
+    ENT_CAIDAS.push({ iso: f.slice(6) + '-' + f.slice(3, 5) + '-' + f.slice(0, 2), dmy: f.slice(0, 5),
+                      oc: (o.oc || '').trim(), art: (o.articulo || '').trim(), u: o.ent || 0,
+                      muestra: /MUESTRA|SET/i.test(o.tipo || '') });
+  }
+  ENT_CAIDAS.sort((a, b) => a.iso < b.iso ? 1 : a.iso > b.iso ? -1 : b.u - a.u);
+  if (!ENT_CAIDAS.length) return makePH('<path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/>', 'Entradas a bodega', 'Sin datos de entradas a bodega');
+  const hoyIso = new Date().toLocaleDateString('en-CA');
+  const minIso = ENT_CAIDAS[ENT_CAIDAS.length - 1].iso, maxIso = ENT_CAIDAS[0].iso;
+  const d30 = new Date(); d30.setDate(d30.getDate() - 29);
+  let ini = d30.toLocaleDateString('en-CA'); if (ini < minIso) ini = minIso;
+  const finIni = hoyIso > maxIso ? maxIso : hoyIso;
+  const inicial = ENT_CAIDAS.filter(c => c.iso >= ini && c.iso <= finIni);
+  const totIni = inicial.reduce((s, x) => s + x.u, 0);
+  return `
+  <div class="fbar">
+    <div class="fbar-row">
+      <div class="fgrp"><span class="flbl">Período</span>
+      <div class="segs" id="entRango">
+        <button class="seg" data-r="hoy">Hoy</button>
+        <button class="seg" data-r="7">7 días</button>
+        <button class="seg on" data-r="30">30 días</button>
+        <button class="seg" data-r="90">90 días</button>
+        <button class="seg" data-r="todo">Todo</button>
+      </div></div>
+      <div class="fgrp"><span class="flbl">Desde</span>
+      <input type="date" id="entDesde" class="finput" value="${ini}"></div>
+      <div class="fgrp"><span class="flbl">Hasta</span>
+      <input type="date" id="entHasta" class="finput" value="${finIni}"></div>
+      <div class="fgrp"><span class="flbl">Buscar</span>
+      <input type="text" id="entSearch" class="finput fsearch" placeholder="Artículo u OC…" style="width:170px"></div>
+    </div>
+  </div>
+  <div class="tbl-card">
+    <div class="tbl-head xl-head">
+      <div class="xl-izq"><div class="card-ttl" style="margin:0">Qué cae en bodega, día a día</div>
+        <div class="card-sub" style="margin:2px 0 0">Órdenes que terminaron Terminación ese día según el ERP, con sus prendas entregadas${admin ? ' · toca una fila para abrir el artículo' : ''}</div></div>
+      ${btnExcel()}
+      <div class="xl-der"><span class="td-dim" id="entCount">${fmt(totIni)} prendas</span></div>
+    </div>
+    <div class="tbl-scroll" style="max-height:560px">
+      <table>
+        <thead><tr><th style="width:52%">Artículo</th><th style="width:28%">OC</th><th class="r" style="width:20%">Prendas</th></tr></thead>
+        <tbody id="entBody">${entFilas(inicial, admin)}</tbody>
+      </table>
+    </div>
+    <div class="tbl-foot">El ERP suele anotar los movimientos con un día de desfase: lo que cayó hoy puede aparecer recién mañana.</div>
   </div>`;
 }
 
@@ -12505,6 +12539,7 @@ const SECS = {
   'bi-er':          () => biEr(),
   'pvc':            () => secPVC(),
   'stock':          () => secStock(),
+  'entradas':       () => secEntradas(),
   'kennedy':        () => secKennedy(),
   'kn-obs':         () => Promise.resolve(secKnObs()),
   'cajas':          () => secCajas(),
@@ -13364,6 +13399,7 @@ const GUIA_TEXTOS = {
   top10:          { preguntas: ['¿Qué clientes grandes están atrasados?'], que: 'Los clientes que más piden en la temporada, cuánto se les despachó y cuánto falta. Puedes ver 10, 20, 50 o todos.', primero: 'Los de arriba con menos avance: son grandes y están esperando.' },
   pvc:            { preguntas: ['¿Qué corto primero esta semana?'], que: 'Pedido contra corte: qué artículos no alcanza a cubrir la bodega ni la producción y hay que cortar, y cuáles sobran para ofrecer.', primero: 'La tarjeta de lo que falta programar y el gráfico "¿Qué cortar primero?".' },
   stock:          { preguntas: ['¿Qué artículos tengo de sobra para ofrecer?'], que: 'El stock del ERP por artículo y talla, con su valor aproximado. Busca primero; los filtros acotan por temporada y estado.', primero: 'Los negativos: son errores que hay que corregir en el ERP.' },
+  entradas:       { preguntas: ['¿Qué cayó a bodega esta semana?', '¿Cuánto ingresó hoy?'], que: 'Lo que cae a bodega día a día: las órdenes que terminaron Terminación, con sus prendas entregadas. Se filtra por fecha (período o rango) y por artículo u OC.', primero: 'El día de hoy, para saber qué ingresó recién.' },
   kennedy:        { preguntas: ['¿Qué debo reponer en la tienda?'], que: 'El stock de la tienda Kennedy desde Bsale, por artículo y talla, con su valor.', primero: 'Lo de colecciones antiguas: es plata parada en la tienda.' },
   telas:          { preguntas: ['¿Qué tela falta para lo que hay que cortar?'], que: 'El stock de cada tela por bodega, en metros, lo que se consume y para cuántas prendas alcanza.', primero: 'Las telas con saldo negativo, en rojo: corregirlas en el ERP. Y las que no alcanzan para lo programado.' },
   cajas:          { preguntas: ['¿Qué cajas despacho hoy?'], que: 'Las cajas ya armadas en bodega esperando despacho: de quién, hace cuántos días y por cuánto.', primero: 'Las de más de 30 días: facturar y despachar, o liberar el stock.' },
@@ -13814,6 +13850,40 @@ function bindContent(secId) {
     });
     bindExpandRows();
     dcMolde();
+  }
+
+  // Entradas a bodega — filtros por fecha (presets, rango y búsqueda)
+  if (secId === 'entradas' && document.getElementById('entBody')) {
+    const admin = !window._bodegaMode;
+    const body = document.getElementById('entBody');
+    const desde = document.getElementById('entDesde'), hasta = document.getElementById('entHasta');
+    const search = document.getElementById('entSearch'), cuenta = document.getElementById('entCount');
+    const pintar = () => {
+      const di = desde.value, ha = hasta.value;
+      const q = (search?.value || '').trim().toLowerCase();
+      let rows = ENT_CAIDAS.filter(c => (!di || c.iso >= di) && (!ha || c.iso <= ha));
+      if (q) rows = rows.filter(c => c.art.toLowerCase().includes(q) || c.oc.toLowerCase().includes(q) || c.oc.replace(/^0+/, '').includes(q));
+      body.innerHTML = entFilas(rows, admin);
+      if (cuenta) cuenta.textContent = fmt(rows.reduce((s, x) => s + x.u, 0)) + ' prendas';
+      try { movilListas(); } catch (e) { /* solo en celular */ }
+    };
+    const maxIso = ENT_CAIDAS.length ? ENT_CAIDAS[0].iso : '';
+    const minIso = ENT_CAIDAS.length ? ENT_CAIDAS[ENT_CAIDAS.length - 1].iso : '';
+    document.querySelectorAll('#entRango .seg').forEach(b => b.addEventListener('click', () => {
+      document.querySelectorAll('#entRango .seg').forEach(x => x.classList.remove('on'));
+      b.classList.add('on');
+      const r = b.dataset.r, hoyIso = new Date().toLocaleDateString('en-CA');
+      const fin = hoyIso > maxIso ? maxIso : hoyIso;
+      if (r === 'todo') { desde.value = minIso; hasta.value = maxIso; }
+      else if (r === 'hoy') { desde.value = fin; hasta.value = fin; }
+      else { const d = new Date(); d.setDate(d.getDate() - (+r - 1)); let di = d.toLocaleDateString('en-CA'); if (di < minIso) di = minIso; desde.value = di; hasta.value = fin; }
+      pintar();
+    }));
+    [desde, hasta].forEach(inp => inp?.addEventListener('change', () => {
+      document.querySelectorAll('#entRango .seg').forEach(x => x.classList.remove('on'));   // rango manual: ningún preset marcado
+      pintar();
+    }));
+    search?.addEventListener('input', pintar);
   }
 
   // Tabla Completa section — client-side filters
@@ -18355,6 +18425,7 @@ const PG_PROPOSITO = {
   top10: 'Los clientes que más piden y su avance de despacho.',
   pvc: 'Pedido contra corte: qué falta cubrir y qué cortar primero.',
   stock: 'El stock libre por artículo y talla en San Gerardo.',
+  entradas: 'Lo que cae a bodega día a día, con filtros por fecha.',
   kennedy: 'Lo que hay en la tienda Kennedy.',
   'kn-obs': 'Lo que el equipo de la tienda deja anotado.',
   cajas: 'Las cajas ya armadas en bodega que esperan despacho.',
