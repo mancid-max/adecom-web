@@ -4,7 +4,7 @@
 <title>ADECOM</title>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="adecom-build" content="2026-12-02-6">
+<meta name="adecom-build" content="2026-12-02-7">
 <meta name="theme-color" content="#17324D">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -14408,7 +14408,7 @@ function bindContent(secId) {
           for (const g of m.gs) { const r = g.row; q += +r.dataset.vq || 0; c += +r.dataset.vc || 0; ped += +r.dataset.ped || 0; disp += +r.dataset.disp || 0; val += +r.dataset.vv || 0; }
           const abierto = stModExpand.has(m.base);
           const h = document.createElement('tr'); h.className = 'st-mod-head pl-grupo'; h.style.cursor = 'pointer';
-          h.innerHTML = `<td colspan="${nCols}"><span class="st-mod-chv">${abierto ? '▾' : '▸'}</span> <b>Modelo ${m.base}</b> · ${m.gs.length} color${m.gs.length === 1 ? '' : 'es'} · stock <b>${fmt(q)}</b>${ped ? ` · pedido <b style="color:var(--wa)">${fmt(ped)}</b>` : ''} · disponible <b style="color:var(--ok)">${fmt(disp)}</b>${admin && val ? ` · ${fmtCLP(val)}` : ''}</td>`;
+          h.innerHTML = `<td colspan="${nCols}"><span class="st-mod-chv">${abierto ? '▾' : '▸'}</span> <b>Modelo ${m.base}</b> · ${m.gs.length} color${m.gs.length === 1 ? '' : 'es'} · stock <b>${fmt(q)}</b>${c ? ` · cajas <b>${fmt(c)}</b>` : ''} · saldo <b>${fmt(q - c)}</b>${ped ? ` · pedido <b style="color:var(--wa)">${fmt(ped)}</b>` : ''} · disponible <b style="color:var(--ok)">${fmt(disp)}</b>${admin && val ? ` · ${fmtCLP(val)}` : ''}</td>`;
           h.addEventListener('click', () => { if (stModExpand.has(m.base)) stModExpand.delete(m.base); else stModExpand.add(m.base); ordenarSt(); });
           tbody.appendChild(h);
           m.gs.sort((a, b) => String(a.row.dataset.q).localeCompare(String(b.row.dataset.q), 'es'));   // colores en orden
