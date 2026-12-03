@@ -4,7 +4,7 @@
 <title>ADECOM</title>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="adecom-build" content="2026-12-02-7">
+<meta name="adecom-build" content="2026-12-03-1">
 <meta name="theme-color" content="#17324D">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -476,6 +476,8 @@ tbody td{padding:9px 16px;white-space:nowrap;vertical-align:middle}
 .st-prob.p-neg{background:var(--er10);color:var(--er)}
 .st-prob.p-fant{background:#ede9fe;color:#6d28d9}
 .st-prob.p-cajas{background:var(--wa10);color:var(--wa)}
+.st-quien{font:inherit;color:var(--wa);background:none;border:0;padding:0;cursor:pointer;font-weight:inherit;border-bottom:1px dotted var(--wa);line-height:1.1}
+.st-quien:hover{filter:brightness(.85)}
 .st-dia td{background:var(--sf2);border-top:2px solid var(--bd);padding:6px 12px}
 .st-dia-f{font-weight:700;text-transform:capitalize}
 .st-dia-art{display:inline-flex;align-items:center;gap:8px}
@@ -2738,7 +2740,7 @@ async function secStock() {
         <td class="r td-num">${fmt(r.prendas||0)}</td>
         <td class="r td-dim">${r.cajas_total ? fmt(r.cajas_total) : '—'}</td>
         <td class="r td-num">${r.saldo != null ? fmt(r.saldo) : fmt(r.prendas||0)}</td>
-        <td class="r td-num" style="color:${ped > 0 ? 'var(--wa)' : 'var(--tx3)'}">${ped > 0 ? fmt(ped) : '—'}</td>
+        <td class="r td-num" style="color:${ped > 0 ? 'var(--wa)' : 'var(--tx3)'}">${ped > 0 ? `<button type="button" class="st-quien" title="Ver quién lo pidió y por qué no se ha despachado" onclick="event.stopPropagation();erpFichaArt('${r.art.slice(2,6)}')">${fmt(ped)} <span style="font-size:10px">👤›</span></button>` : '—'}</td>
         <td class="r td-num" style="font-weight:700;color:${disp > 0 ? 'var(--ok)' : 'var(--tx3)'}">${fmt(disp)}</td>
         ${admin ? `<td class="r td-num pl-sec">${pr && (r.prendas||0) > 0 ? fmtCLP(Math.round((r.prendas||0) * pr)) : '—'}</td>` : ''}
       </tr>${tallaRows}`;
@@ -18781,7 +18783,12 @@ async function erpFichaArt(base) {
     for (const a of (bst.por_art || [])) if (String(a.art).startsWith(pref))
       for (const [t, u] of Object.entries(a.tallas || {})) { const n = Number(u) || 0; knTallas[t] = (knTallas[t] || 0) + n; knTot += n; }
   }
-  const ttTiendas = [...new Set([...tTallas, ...Object.keys(knTallas).filter(t => knTallas[t] > 0)])].sort((a, b) => (+a || 99) - (+b || 99));
+  /* 03-12 (Manu: "quiero ver el stock de Avenida Perú"): stock libre de Perú (sucursal 01) por talla,
+     para que la traza del artículo muestre también lo que hay en el local de Perú, no solo San Gerardo */
+  const peruTallas = {}; let peruTot = 0;
+  for (const r of (sb2 || [])) if (String(r.art).startsWith(pref) && r.saldo_talla_suc && r.saldo_talla_suc['01'])
+    for (const [t, u] of Object.entries(r.saldo_talla_suc['01'])) { const n = Number(u) || 0; peruTallas[t] = (peruTallas[t] || 0) + n; peruTot += n; }
+  const ttTiendas = [...new Set([...tTallas, ...Object.keys(knTallas).filter(t => knTallas[t] > 0), ...Object.keys(peruTallas).filter(t => peruTallas[t] > 0)])].sort((a, b) => (+a || 99) - (+b || 99));
   const extra = [enCajas ? `En cajas: <b>${fmt(enCajas)}</b>${cajasSG !== enCajas ? ` (SG ${fmt(cajasSG)})` : ''}` : '',
     pend ? `En camino a bodega: <b>${fmt(pend)}</b>` : '', prog ? `Sin cortar: <b>${fmt(prog)}</b>` : '',
     porCortar ? `Falta cortar: <b>${fmt(porCortar)}</b>` : ''].filter(Boolean).join(' · ');
@@ -18821,18 +18828,28 @@ async function erpFichaArt(base) {
             if (tl && tl.pt) for (const [ta, uu] of Object.entries(tl.pt)) ptAcc[ta] = (ptAcc[ta] || 0) + (Number(uu) || 0); }
           if (!u) continue;
           const k = String(p.nombre || p.rut || '').trim().toUpperCase();
-          const q2 = quien[k] || (quien[k] = { nombre: p.nombre || p.rut, vendedor: p.vendedor || '', n: 0, u: 0, d: 0, pt: {} });
+          const q2 = quien[k] || (quien[k] = { nombre: p.nombre || p.rut, vendedor: p.vendedor || '', n: 0, u: 0, d: 0, pt: {}, bloq: false, magic: false, cli: null });
           q2.n++; q2.u += u; q2.d += dd;
+          /* 03-12 (Manu: "por qué están pedidos y nunca se les despachó: ¿son de Magic, el cliente está bloqueado?"):
+             guardamos la traba de cada pedido para dar el motivo en "Quién lo pidió" */
+          if (p.bloqueo) q2.bloq = true;
+          if (typeof esMagic === 'function' && esMagic(p)) q2.magic = true;
+          if (p.cli && !q2.cli) q2.cli = p.cli;
           for (const [ta, uu] of Object.entries(ptAcc)) q2.pt[ta] = (q2.pt[ta] || 0) + uu;
         }
         const xs2 = Object.values(quien).sort((a, b) => (b.u - b.d) - (a.u - a.d) || b.u - a.u);
         if (!xs2.length) return '';
         ERP_QUIEN = { base, xs: xs2 };
-        const falta = xs2.reduce((a, q2) => a + Math.max(0, q2.u - q2.d), 0);
+        const pend = xs2.filter(q2 => (q2.u - q2.d) > 0);
+        const falta = pend.reduce((a, q2) => a + (q2.u - q2.d), 0);
+        const nBloq = pend.filter(q2 => erpMotivoPend(q2)?.[0] === 'bl').length;
+        const nMagic = pend.filter(q2 => q2.magic).length;
+        const nOk = pend.filter(q2 => erpMotivoPend(q2)?.[0] === 'ok').length;
+        const resumen = [nOk ? `${fmt(nOk)} se pueden despachar` : '', nBloq ? `${fmt(nBloq)} bloqueados` : '', nMagic ? `${fmt(nMagic)} Magic` : ''].filter(Boolean).join(' · ');
         /* 16-11 (Manu: "podría quedar como botón y abrir una ventana, para que los demás queden a la vista") */
         return `<div style="margin-top:10px;display:flex;align-items:center;gap:10px;flex-wrap:wrap">
           <button class="erp-fbtn" onclick="erpFichaQuienVer()" style="font-weight:600">Quién lo pidió ›</button>
-          <span class="td-dim" style="font-size:12px">${fmt(xs2.length)} ${xs2.length === 1 ? 'cliente' : 'clientes'}${falta ? ` · faltan <b>${fmt(falta)}</b>` : ' · al día'}</span></div>`; })()}
+          <span class="td-dim" style="font-size:12px">${fmt(xs2.length)} ${xs2.length === 1 ? 'cliente' : 'clientes'}${falta ? ` · faltan <b>${fmt(falta)}</b>` : ' · al día'}${resumen ? ` · ${resumen}` : ''}</span></div>`; })()}
       ${extra ? `<div style="font-size:12px;color:var(--tx2);margin-top:10px">${extra}</div>` : ''}
       <div style="margin-top:10px"><div class="flbl" style="margin-bottom:4px">Producción</div>
       ${ocsAbiertas.length ? `
@@ -18844,10 +18861,11 @@ async function erpFichaArt(base) {
       : ocsCerradas.length ? `
         <div style="font-size:12px;color:var(--tx2)">Nada en camino · entregadas: ${ocsCerradas.sort((a, b) => String(b.oc).localeCompare(String(a.oc))).slice(0, 3).map(o => `OC ${esc2(String(o.oc).replace(/^0+/, ''))} (${fmt(o.unidades)})`).join(' · ')}</div>`
       : `<div style="font-size:12px;color:var(--tx2)">Sin órdenes de producción.</div>`}</div>
-      ${ttTiendas.length ? `<div style="margin-top:10px"><div class="flbl" style="margin-bottom:4px">Stock por talla · San Gerardo y Kennedy</div>
+      ${ttTiendas.length ? `<div style="margin-top:10px"><div class="flbl" style="margin-bottom:4px">Stock por talla · San Gerardo${peruTot ? ', Perú' : ''} y Kennedy</div>
         <table class="erp-tabla" data-xlf="Stock por talla" style="width:auto"><thead><tr><th>Tienda</th>${ttTiendas.map(t => `<th class="num">${esc2(t)}</th>`).join('')}<th class="num">Total</th></tr></thead>
         <tbody>
           <tr><td style="font-weight:600;white-space:nowrap">San Gerardo</td>${ttTiendas.map(t => `<td class="num">${tallas[t] ? fmt(tallas[t]) : '<span style="color:var(--tx3)">—</span>'}</td>`).join('')}<td class="num" style="font-weight:700">${fmt(tTallas.reduce((s, t) => s + (tallas[t] || 0), 0))}</td></tr>
+          ${peruTot ? `<tr><td style="font-weight:600;white-space:nowrap">Perú</td>${ttTiendas.map(t => `<td class="num">${peruTallas[t] ? fmt(peruTallas[t]) : '<span style="color:var(--tx3)">—</span>'}</td>`).join('')}<td class="num" style="font-weight:700">${fmt(peruTot)}</td></tr>` : ''}
           ${bst && !Array.isArray(bst) ? `<tr><td style="font-weight:600;white-space:nowrap">Kennedy</td>${ttTiendas.map(t => `<td class="num">${knTallas[t] ? fmt(knTallas[t]) : '<span style="color:var(--tx3)">—</span>'}</td>`).join('')}<td class="num" style="font-weight:700">${fmt(knTot)}</td></tr>` : ''}
         </tbody></table>
         ${bst && !Array.isArray(bst) ? `<div class="td-dim" style="font-size:11px;margin-top:3px">${knTot ? '' : 'Kennedy sin stock de este modelo · '}Kennedy según Bsale${knFecha ? ' al ' + esc2(knFecha) : ''}</div>` : ''}</div>` : ''}
@@ -18872,8 +18890,9 @@ function erpFichaExcel(base) {
   }
   if (ERP_QUIEN && String(ERP_QUIEN.base) === String(base) && ERP_QUIEN.xs.length) {
     const ts = [...new Set(ERP_QUIEN.xs.flatMap(q => Object.keys(q.pt || {})))].sort((a, b) => (+a || 99) - (+b || 99));
-    const fs = [['Cliente', 'Vendedor', 'Pedidos', 'Pedidas', 'Despachadas', 'Faltan', ...ts.map(t => 'T. ' + t)],
-      ...ERP_QUIEN.xs.map(q => [q.nombre, q.vendedor || '', q.n, q.u, q.d, Math.max(0, q.u - q.d), ...ts.map(t => (q.pt || {})[t] || null)])];
+    const fs = [['Cliente', 'Vendedor', 'Pedidos', 'Pedidas', 'Despachadas', 'Faltan', 'Por qué no se despacha', ...ts.map(t => 'T. ' + t)],
+      ...ERP_QUIEN.xs.map(q => { const m = typeof erpMotivoPend === 'function' ? erpMotivoPend(q) : null;
+        return [q.nombre, q.vendedor || '', q.n, q.u, q.d, Math.max(0, q.u - q.d), m ? m[1].replace(/^[^\wÁÉÍÓÚÑ]+/, '').trim() : '', ...ts.map(t => (q.pt || {})[t] || null)]; })];
     const hoja = XLSX.utils.aoa_to_sheet(fs);
     hoja['!autofilter'] = { ref: XLSX.utils.encode_range({ s: { r: 0, c: 0 }, e: { r: fs.length - 1, c: fs[0].length - 1 } }) };
     hoja['!cols'] = ancho(fs);
@@ -18884,20 +18903,49 @@ function erpFichaExcel(base) {
   XLSX.writeFile(libro, `Articulo ${base} ${String(d.getDate()).padStart(2, '0')}-${String(d.getMonth() + 1).padStart(2, '0')}-${d.getFullYear()}.xlsx`);
 }
 let ERP_QUIEN = null;
+/* 03-12 (Manu: "cuál fue el motivo por el cual están pedidos y nunca se les despachó"): por cada cliente
+   que espera, por qué no se ha despachado. Magic = la tienda propia (traspaso interno, no es una deuda a
+   un cliente). Bloqueado = el ERP trabó el pedido o la ficha. Sin cupo = crédito copado. Lo demás no tiene
+   traba: si hay stock, se le puede mandar. No usa plata; "disponible" solo decide si hay cupo o no. */
+const ERP_MOT_TXT = {
+  mg: ['🏪 Magic', 'Es la tienda propia (Magic World / Kennedy): no es un cliente al que se le deba, es un traspaso interno.', 'mg'],
+  bl: ['🔒 Bloqueado', 'Tiene pedido(s) o ficha bloqueados en el ERP: por eso no se despacha aunque haya stock. Hay que destrabarlo.', 'er'],
+  cu: ['⚠ Sin cupo', 'El crédito del cliente está copado: el ERP no deja despachar hasta que baje la deuda o se le amplíe el cupo.', 'wa'],
+  ok: ['✓ Se puede despachar', 'No tiene ninguna traba: está pendiente nomás. Si hay stock, se le puede mandar.', 'ok'],
+};
+function erpMotivoPend(q2) {
+  if ((q2.u - q2.d) <= 0) return null;          // al día, nada pendiente
+  if (q2.magic) return ['mg', ...ERP_MOT_TXT.mg];
+  if (q2.bloq || (q2.cli && q2.cli.bloqueo_ficha === 'S')) return ['bl', ...ERP_MOT_TXT.bl];
+  const d = q2.cli && typeof q2.cli.disponible === 'number' ? q2.cli.disponible : null;
+  if (d != null && d <= 0) return ['cu', ...ERP_MOT_TXT.cu];
+  return ['ok', ...ERP_MOT_TXT.ok];
+}
 function erpFichaQuienVer() {
   if (!ERP_QUIEN) return;
   const { base, xs } = ERP_QUIEN;
   const esc = s => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;');
   const filas = xs.map(q2 => { const falta = Math.max(0, q2.u - q2.d), av = q2.u ? Math.round(q2.d / q2.u * 100) : 0;
+    const mot = erpMotivoPend(q2);
+    const motHtml = mot ? `<span class="badge" title="${esc(mot[2])}" style="background:var(--${mot[3]}10);color:var(--${mot[3]});font-size:10px;padding:2px 7px;white-space:nowrap">${mot[1]}</span>` : '<span class="td-dim" style="font-size:11px">—</span>';
     return `<tr><td style="font-weight:600;min-width:0">${esc(q2.nombre)}<span style="display:block;font-weight:400;font-size:11px;color:var(--tx2)">${esc([q2.vendedor, q2.n > 1 ? `${q2.n} pedidos` : ''].filter(Boolean).join(' · '))}</span>${Object.keys(q2.pt).length && typeof chipsTalla === 'function' ? chipsTalla('Pidió', q2.pt) : ''}</td>
     <td class="num" style="font-size:14px">${fmt(q2.u)}</td>
-    <td class="num">${falta ? `<b style="font-size:14px;color:var(--wa)">${fmt(falta)}</b>` : '<b style="font-size:13px;color:var(--ok)">Al día ✓</b>'}<span style="display:block;font-size:10.5px;color:var(--tx2)">${fmt(q2.d)} despachadas · ${av}%</span><span style="display:block;height:4px;background:var(--bg);border-radius:2px;margin-top:3px;overflow:hidden"><span style="display:block;height:4px;width:${Math.min(100, av)}%;background:var(--ok)"></span></span></td></tr>`; }).join('');
+    <td class="num">${falta ? `<b style="font-size:14px;color:var(--wa)">${fmt(falta)}</b>` : '<b style="font-size:13px;color:var(--ok)">Al día ✓</b>'}<span style="display:block;font-size:10.5px;color:var(--tx2)">${fmt(q2.d)} despachadas · ${av}%</span><span style="display:block;height:4px;background:var(--bg);border-radius:2px;margin-top:3px;overflow:hidden"><span style="display:block;height:4px;width:${Math.min(100, av)}%;background:var(--ok)"></span></span></td>
+    <td>${motHtml}</td></tr>`; }).join('');
+  const pend = xs.filter(q2 => (q2.u - q2.d) > 0);
+  const cuenta = { mg: 0, bl: 0, cu: 0, ok: 0 };
+  pend.forEach(q2 => { const m = erpMotivoPend(q2); if (m) cuenta[m[0]]++; });
+  const resumen = [cuenta.ok ? `<b style="color:var(--ok)">${fmt(cuenta.ok)}</b> se pueden despachar` : '',
+    cuenta.bl ? `<b style="color:var(--er)">${fmt(cuenta.bl)}</b> bloqueados` : '',
+    cuenta.cu ? `<b style="color:var(--wa)">${fmt(cuenta.cu)}</b> sin cupo` : '',
+    cuenta.mg ? `<b>${fmt(cuenta.mg)}</b> Magic` : ''].filter(Boolean).join(' · ');
   erpFichaAbrir(`Artículo ${base} · quién lo pidió`, `
     <div style="padding:12px 16px">
       <button class="erp-fbtn" onclick="erpFichaArt('${base}')" style="margin-bottom:10px">‹ Volver a la ficha</button>
-      <table class="erp-tabla erp-ficha-quien"><thead><tr><th>Cliente</th><th class="num">Pidió</th><th class="num" style="min-width:120px">Le falta</th></tr></thead>
+      ${resumen ? `<div style="font-size:12.5px;color:var(--tx2);margin-bottom:8px">De los que esperan: ${resumen}.</div>` : ''}
+      <table class="erp-tabla erp-ficha-quien"><thead><tr><th>Cliente</th><th class="num">Pidió</th><th class="num" style="min-width:120px">Le falta</th><th title="Por qué no se le ha despachado">Por qué no se despacha</th></tr></thead>
       <tbody>${filas}</tbody></table>
-      <div class="td-dim" style="font-size:11px;margin-top:6px">${fmt(xs.length)} clientes · ordenados por lo que les falta · sin valores en plata.</div>
+      <div class="td-dim" style="font-size:11px;margin-top:6px">${fmt(xs.length)} clientes · ordenados por lo que les falta · sin valores en plata. El motivo sale de la ficha del cliente en el ERP (bloqueo, cupo) y de si es Magic.</div>
     </div>`);
 }
 async function erpFichaCli(nombre) {
