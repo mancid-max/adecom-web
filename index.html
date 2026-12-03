@@ -4,7 +4,7 @@
 <title>ADECOM</title>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="adecom-build" content="2026-12-03-2">
+<meta name="adecom-build" content="2026-12-03-3">
 <meta name="theme-color" content="#17324D">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -478,6 +478,8 @@ tbody td{padding:9px 16px;white-space:nowrap;vertical-align:middle}
 .st-prob.p-cajas{background:var(--wa10);color:var(--wa)}
 .st-quien{font:inherit;color:var(--wa);background:none;border:0;padding:0;cursor:pointer;font-weight:inherit;border-bottom:1px dotted var(--wa);line-height:1.1}
 .st-quien:hover{filter:brightness(.85)}
+.st-quien.vieja{color:var(--er);border-bottom-color:var(--er);font-weight:700}
+.st-vieja-tag{font-size:9px;font-weight:700;background:var(--er10);color:var(--er);border-radius:99px;padding:1px 5px;margin-left:3px;white-space:nowrap;vertical-align:middle}
 .st-dia td{background:var(--sf2);border-top:2px solid var(--bd);padding:6px 12px}
 .st-dia-f{font-weight:700;text-transform:capitalize}
 .st-dia-art{display:inline-flex;align-items:center;gap:8px}
@@ -2636,7 +2638,7 @@ async function secTop10() {
 /* ── STOCK BODEGA ───────────────────────────────────────────── */
 async function secStock() {
   /* traza_oc con catch: si el rol no puede leerlo (RLS), la sección vive igual, solo sin el panel de caídas */
-  const [data, , toc, pa] = await Promise.all([load('saldos_bodega.json'), window._bodegaMode ? null : load('pedidos.json'),
+  const [data, peds, toc, pa] = await Promise.all([load('saldos_bodega.json'), window._bodegaMode ? null : load('pedidos.json'),
     load('traza_oc.json').catch(() => []), load('pedidos_art.json').catch(() => [])]);
   if (!data.length) return makePH(
     '<path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/>',
@@ -2677,6 +2679,24 @@ async function secStock() {
     for (const m of (it.modelos || []))
       PED['01' + it.base + String(m.mod).padStart(2, '0')] = { sal: Math.max(0, m.sal || 0), ts: Array.isArray(m.ts) ? m.ts : [] };
 
+  /* Antigüedad del pedido pendiente por artículo (Manu, 03-12-2026: "mírame cuántos llevan más de 1 año
+     o casi 1 año de esos pedidos y déjalos en rojo"). Guardamos, por artículo, la fecha del pedido MÁS
+     VIEJO que todavía tiene saldo: con eso sabemos cuántos días lleva esperando el cliente más antiguo.
+     Rojo = cerca de 1 año o más (330 días). El pedido del ERP no trae sucursal, así que la antigüedad es
+     la de la demanda del artículo, no de una sucursal. */
+  const PED_VIEJO_DIAS = 330;
+  const hoyMs = Date.now();
+  const PED_EDAD = {};   // art → días que lleva esperando su pedido pendiente más viejo
+  for (const p of (Array.isArray(peds) ? peds : [])) {
+    const f = p.fecha_iso || '';
+    if (!f) continue;
+    const d = Math.floor((hoyMs - new Date(f + 'T00:00:00').getTime()) / 86400000);
+    for (const l of (p.lineas || [])) if ((l.sal || 0) > 0) {
+      const a = String(l.art || '');
+      if (PED_EDAD[a] == null || d > PED_EDAD[a]) PED_EDAD[a] = d;
+    }
+  }
+
   /* Revisar: marca los artículos con un problema de DATO y le pone su motivo probable (Manu,
      02-12-2026: "son muchos que tienen problemas y no sabemos cuál sería el motivo"). Tres tipos:
      negativo (el ERP descontó más de lo que entró), fantasma (código con stock pero sin pedidos,
@@ -2705,6 +2725,8 @@ async function secStock() {
       const pd = PED[String(r.art)] || null;
       const ped = pd ? pd.sal : 0;
       const disp = Math.max(0, (r.prendas||0) - ped);
+      const pedEdad = ped > 0 ? (PED_EDAD[String(r.art)] ?? null) : null;   // días del pedido pendiente más viejo
+      const pedVieja = pedEdad != null && pedEdad >= PED_VIEJO_DIAS;        // cerca de 1 año o más → rojo
       const sucAttrs = sucList.map(s => `data-s${s}="${r.suc?.[s]||0}"`).join(' ');
       const cajAttrs = sucList.map(s => `data-caj${s}="${r.cajas?.[s]||0}"`).join(' ');
       const tallaEntries = Object.entries(r.tallas||{});
@@ -2732,7 +2754,7 @@ async function secStock() {
       const [prob, motivo] = admin ? stProblema(r) : [null, ''];
       const clickCls = tallaEntries.length ? '' : ' no-click';
       const chevron  = tallaEntries.length ? `<span class="chv" style="font-size:10px;color:var(--tx3);float:right">▸</span>` : '';
-      return `<tr class="st-row${clickCls}" data-temp="${r.temp}" data-neg="${r.neg||0}" data-prendas="${r.prendas||0}" data-total="${r.total||0}" data-cajall="${r.cajas_total||0}" data-bota="${(r.bota||'').toLowerCase()}" data-q="${r.art} ${r.modelo}" data-pr="${pr ? Math.round(pr) : ''}" data-ped="${ped}" data-disp="${disp}" data-prob="${prob || ''}" ${sucAttrs} ${cajAttrs}>
+      return `<tr class="st-row${clickCls}" data-temp="${r.temp}" data-neg="${r.neg||0}" data-prendas="${r.prendas||0}" data-total="${r.total||0}" data-cajall="${r.cajas_total||0}" data-bota="${(r.bota||'').toLowerCase()}" data-q="${r.art} ${r.modelo}" data-pr="${pr ? Math.round(pr) : ''}" data-ped="${ped}" data-disp="${disp}" data-prob="${prob || ''}" data-pedvieja="${pedVieja ? 1 : ''}" data-pededad="${pedEdad ?? ''}" ${sucAttrs} ${cajAttrs}>
         <td class="td-code">${artImg(r.art)}${r.art}${prob ? ` <span class="st-prob p-${prob}" title="${esc(motivo)}">${ST_PROB_TXT[prob]}</span>` : ''}</td>
         <td><span class="badge ${tc.cls}">T${r.temp}</span></td>
         <td class="td-dim">${r.modelo}</td>
@@ -2740,7 +2762,7 @@ async function secStock() {
         <td class="r td-num">${fmt(r.prendas||0)}</td>
         <td class="r td-dim">${r.cajas_total ? fmt(r.cajas_total) : '—'}</td>
         <td class="r td-num">${r.saldo != null ? fmt(r.saldo) : fmt(r.prendas||0)}</td>
-        <td class="r td-num" style="color:${ped > 0 ? 'var(--wa)' : 'var(--tx3)'}">${ped > 0 ? `<button type="button" class="st-quien" title="Ver quién lo pidió y por qué no se ha despachado" onclick="event.stopPropagation();erpFichaQuien('${r.art.slice(2,6)}')">${fmt(ped)} <span style="font-size:10px">👤›</span></button>` : '—'}</td>
+        <td class="r td-num" style="color:${ped > 0 ? (pedVieja ? 'var(--er)' : 'var(--wa)') : 'var(--tx3)'}">${ped > 0 ? `<button type="button" class="st-quien${pedVieja ? ' vieja' : ''}" title="${pedVieja ? `El cliente más antiguo lleva ${pedEdad >= 365 ? 'más de 1 año' : 'casi 1 año (' + Math.round(pedEdad/30) + ' meses)'} esperando. ` : ''}Ver quién lo pidió y por qué no se ha despachado" onclick="event.stopPropagation();erpFichaQuien('${r.art.slice(2,6)}')">${fmt(ped)}${pedVieja ? ` <span class="st-vieja-tag">⏱ ${pedEdad >= 365 ? '+1 año' : '~' + Math.round(pedEdad/30) + 'm'}</span>` : ' <span style="font-size:10px">👤›</span>'}</button>` : '—'}</td>
         <td class="r td-num" style="font-weight:700;color:${disp > 0 ? 'var(--ok)' : 'var(--tx3)'}">${fmt(disp)}</td>
         ${admin ? `<td class="r td-num pl-sec">${pr && (r.prendas||0) > 0 ? fmtCLP(Math.round((r.prendas||0) * pr)) : '—'}</td>` : ''}
       </tr>${tallaRows}`;
@@ -2758,6 +2780,7 @@ async function secStock() {
         <button class="seg" data-n="caj" title="Artículos con prendas ya embaladas para un cliente">En cajas <span class="db-n"></span></button>
         ${admin ? '<button class="seg" data-n="neg" title="Artículos con stock negativo en el ERP: hay que corregirlos">Negativo <span class="db-n"></span></button>' : ''}
         ${admin ? '<button class="seg" data-n="rev" title="Artículos con un problema de dato (negativo, fantasma o cajas>stock); cada uno muestra su motivo">⚠ Revisar <span class="db-n"></span></button>' : ''}
+        ${peds ? '<button class="seg" data-n="vieja" title="Artículos cuyo pedido pendiente más viejo lleva cerca de 1 año o más esperando (330+ días)">⏱ Pedido +1 año <span class="db-n"></span></button>' : ''}
       </div></div>
       ${botas.length ? `<div class="fgrp"><span class="flbl">Tipo</span>
       <select id="stBotaSel" style="padding:5px 12px;border:1px solid var(--bd);border-radius:var(--rsm);background:var(--sf);color:var(--tx1);font-size:13px;cursor:pointer;outline:none">
@@ -14301,7 +14324,7 @@ function bindContent(secId) {
       const bota = document.getElementById('stBotaSel')?.value || 'all';
       const q    = (document.getElementById('stSearch')?.value || '').toLowerCase().trim();
       // Las tarjetas y las cuentas de "Ver" van con la sucursal, la temporada, el tipo y la búsqueda; el gráfico, sin la temporada
-      const cuenta = { pos: 0, caj: 0, neg: 0, rev: 0 }, porTemp = {};
+      const cuenta = { pos: 0, caj: 0, neg: 0, rev: 0, vieja: 0 }, porTemp = {};
       let vis = 0, prendas = 0, valor = 0, sinPrecio = 0, sinPrecioU = 0, enCajas = 0;
       for (const row of filasSt) {
         const tempOk = temp === 'all' ? true
@@ -14321,9 +14344,10 @@ function bindContent(secId) {
           if (qPos > 0 && cajQty > 0) { cuenta.caj++; enCajas += Math.min(qPos, cajQty); }
           if (qNeg < 0) cuenta.neg++;
           if (row.dataset.prob) cuenta.rev++;
+          if (qPos > 0 && row.dataset.pedvieja) cuenta.vieja++;
         }
         const qty = modo === 'neg' ? qNeg : qPos;
-        const show = alcance && tempOk && (modo === 'rev' ? !!row.dataset.prob : modo === 'neg' ? qNeg < 0 : modo === 'caj' ? qPos > 0 && cajQty > 0 : qPos > 0);
+        const show = alcance && tempOk && (modo === 'rev' ? !!row.dataset.prob : modo === 'vieja' ? (qPos > 0 && !!row.dataset.pedvieja) : modo === 'neg' ? qNeg < 0 : modo === 'caj' ? qPos > 0 && cajQty > 0 : qPos > 0);
         row.style.display = show ? '' : 'none';
         row.dataset.pass = show ? '1' : '';   // pasa el filtro, aparte del display (el acordeón por modelo oculta sin "despasar")
         row.dataset.vq = qty; row.dataset.vc = cajQty; row.dataset.vv = pr && qty > 0 ? Math.round(qty * pr) : 0;
