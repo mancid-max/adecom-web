@@ -4,7 +4,7 @@
 <title>ADECOM</title>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="adecom-build" content="2026-12-03-1">
+<meta name="adecom-build" content="2026-12-03-2">
 <meta name="theme-color" content="#17324D">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -2740,7 +2740,7 @@ async function secStock() {
         <td class="r td-num">${fmt(r.prendas||0)}</td>
         <td class="r td-dim">${r.cajas_total ? fmt(r.cajas_total) : '—'}</td>
         <td class="r td-num">${r.saldo != null ? fmt(r.saldo) : fmt(r.prendas||0)}</td>
-        <td class="r td-num" style="color:${ped > 0 ? 'var(--wa)' : 'var(--tx3)'}">${ped > 0 ? `<button type="button" class="st-quien" title="Ver quién lo pidió y por qué no se ha despachado" onclick="event.stopPropagation();erpFichaArt('${r.art.slice(2,6)}')">${fmt(ped)} <span style="font-size:10px">👤›</span></button>` : '—'}</td>
+        <td class="r td-num" style="color:${ped > 0 ? 'var(--wa)' : 'var(--tx3)'}">${ped > 0 ? `<button type="button" class="st-quien" title="Ver quién lo pidió y por qué no se ha despachado" onclick="event.stopPropagation();erpFichaQuien('${r.art.slice(2,6)}')">${fmt(ped)} <span style="font-size:10px">👤›</span></button>` : '—'}</td>
         <td class="r td-num" style="font-weight:700;color:${disp > 0 ? 'var(--ok)' : 'var(--tx3)'}">${fmt(disp)}</td>
         ${admin ? `<td class="r td-num pl-sec">${pr && (r.prendas||0) > 0 ? fmtCLP(Math.round((r.prendas||0) * pr)) : '—'}</td>` : ''}
       </tr>${tallaRows}`;
@@ -18819,25 +18819,7 @@ async function erpFichaArt(base) {
             <td class="num">${fmt(v.qty || 0)}</td>
             <td class="num" style="color:var(--${(v.sal || 0) > 0 ? 'wa' : 'tx3'});font-weight:600">${fmt(v.sal || 0)}</td>
             <td data-xl-no style="color:var(--ac);font-size:11px;font-weight:600;white-space:nowrap">Tallas ›</td></tr>`; }).join('')}</tbody></table></div>`; })()}
-      ${(() => { const quien = {};
-        for (const p of (peds || [])) {
-          let u = 0, dd = 0;
-          const ptAcc = {};
-          for (const l of (p.lineas || [])) if (String(l.art || '').startsWith(pref)) { u += l.sol || 0; dd += l.desp || 0;
-            const tl = typeof tallasLinea === 'function' ? tallasLinea(l) : null;
-            if (tl && tl.pt) for (const [ta, uu] of Object.entries(tl.pt)) ptAcc[ta] = (ptAcc[ta] || 0) + (Number(uu) || 0); }
-          if (!u) continue;
-          const k = String(p.nombre || p.rut || '').trim().toUpperCase();
-          const q2 = quien[k] || (quien[k] = { nombre: p.nombre || p.rut, vendedor: p.vendedor || '', n: 0, u: 0, d: 0, pt: {}, bloq: false, magic: false, cli: null });
-          q2.n++; q2.u += u; q2.d += dd;
-          /* 03-12 (Manu: "por qué están pedidos y nunca se les despachó: ¿son de Magic, el cliente está bloqueado?"):
-             guardamos la traba de cada pedido para dar el motivo en "Quién lo pidió" */
-          if (p.bloqueo) q2.bloq = true;
-          if (typeof esMagic === 'function' && esMagic(p)) q2.magic = true;
-          if (p.cli && !q2.cli) q2.cli = p.cli;
-          for (const [ta, uu] of Object.entries(ptAcc)) q2.pt[ta] = (q2.pt[ta] || 0) + uu;
-        }
-        const xs2 = Object.values(quien).sort((a, b) => (b.u - b.d) - (a.u - a.d) || b.u - a.u);
+      ${(() => { const xs2 = erpQuienAgg(peds, pref);
         if (!xs2.length) return '';
         ERP_QUIEN = { base, xs: xs2 };
         const pend = xs2.filter(q2 => (q2.u - q2.d) > 0);
@@ -18890,9 +18872,10 @@ function erpFichaExcel(base) {
   }
   if (ERP_QUIEN && String(ERP_QUIEN.base) === String(base) && ERP_QUIEN.xs.length) {
     const ts = [...new Set(ERP_QUIEN.xs.flatMap(q => Object.keys(q.pt || {})))].sort((a, b) => (+a || 99) - (+b || 99));
-    const fs = [['Cliente', 'Vendedor', 'Pedidos', 'Pedidas', 'Despachadas', 'Faltan', 'Por qué no se despacha', ...ts.map(t => 'T. ' + t)],
+    const fcx = f => f ? f.slice(8, 10) + '/' + f.slice(5, 7) + '/' + f.slice(0, 4) : '';
+    const fs = [['Cliente', 'Vendedor', 'Pedidos', 'Pedidas', 'Despachadas', 'Faltan', 'Por qué no se despacha', 'Pedido desde', 'Pedido hasta', ...ts.map(t => 'T. ' + t)],
       ...ERP_QUIEN.xs.map(q => { const m = typeof erpMotivoPend === 'function' ? erpMotivoPend(q) : null;
-        return [q.nombre, q.vendedor || '', q.n, q.u, q.d, Math.max(0, q.u - q.d), m ? m[1].replace(/^[^\wÁÉÍÓÚÑ]+/, '').trim() : '', ...ts.map(t => (q.pt || {})[t] || null)]; })];
+        return [q.nombre, q.vendedor || '', q.n, q.u, q.d, Math.max(0, q.u - q.d), m ? m[1].replace(/^[^\wÁÉÍÓÚÑ]+/, '').trim() : '', fcx(q.fdesde), fcx(q.fhasta), ...ts.map(t => (q.pt || {})[t] || null)]; })];
     const hoja = XLSX.utils.aoa_to_sheet(fs);
     hoja['!autofilter'] = { ref: XLSX.utils.encode_range({ s: { r: 0, c: 0 }, e: { r: fs.length - 1, c: fs[0].length - 1 } }) };
     hoja['!cols'] = ancho(fs);
@@ -18903,6 +18886,40 @@ function erpFichaExcel(base) {
   XLSX.writeFile(libro, `Articulo ${base} ${String(d.getDate()).padStart(2, '0')}-${String(d.getMonth() + 1).padStart(2, '0')}-${d.getFullYear()}.xlsx`);
 }
 let ERP_QUIEN = null;
+/* 03-12 (Manu: "no me salen los clientes, y hay que ver de qué año son estos pedidos"): una sola función
+   arma el "quién lo pidió" — la usa la ficha y el acceso directo desde Stock Bodega. Guarda, por cliente,
+   lo pedido/despachado por talla, la traba de cada pedido y la fecha del más viejo y el más nuevo que
+   todavía tiene saldo de este artículo, para poder mostrar de qué año vienen. */
+function erpQuienAgg(peds, pref) {
+  const quien = {};
+  for (const p of (peds || [])) {
+    let u = 0, dd = 0, sal = 0;
+    const ptAcc = {};
+    for (const l of (p.lineas || [])) if (String(l.art || '').startsWith(pref)) { u += l.sol || 0; dd += l.desp || 0; sal += l.sal || 0;
+      const tl = typeof tallasLinea === 'function' ? tallasLinea(l) : null;
+      if (tl && tl.pt) for (const [ta, uu] of Object.entries(tl.pt)) ptAcc[ta] = (ptAcc[ta] || 0) + (Number(uu) || 0); }
+    if (!u) continue;
+    const k = String(p.nombre || p.rut || '').trim().toUpperCase();
+    const q2 = quien[k] || (quien[k] = { nombre: p.nombre || p.rut, vendedor: p.vendedor || '', n: 0, u: 0, d: 0, pt: {}, bloq: false, magic: false, cli: null, fdesde: '', fhasta: '' });
+    q2.n++; q2.u += u; q2.d += dd;
+    if (p.bloqueo) q2.bloq = true;
+    if (typeof esMagic === 'function' && esMagic(p)) q2.magic = true;
+    if (p.cli && !q2.cli) q2.cli = p.cli;
+    if (sal > 0) { const f = p.fecha_iso || ''; if (f) { if (!q2.fdesde || f < q2.fdesde) q2.fdesde = f; if (!q2.fhasta || f > q2.fhasta) q2.fhasta = f; } }
+    for (const [ta, uu] of Object.entries(ptAcc)) q2.pt[ta] = (q2.pt[ta] || 0) + uu;
+  }
+  return Object.values(quien).sort((a, b) => (b.u - b.d) - (a.u - a.d) || b.u - a.u);
+}
+/* Acceso directo a "Quién lo pidió" desde el botón 👤 de Stock Bodega: carga los pedidos, arma la lista
+   y abre la ventana de clientes sin pasar por la ficha (Manu, 03-12: "apreto y no me salen los clientes"). */
+async function erpFichaQuien(base) {
+  erpFichaAbrir(`Artículo ${base} · quién lo pidió`, '<div style="padding:30px;text-align:center;color:var(--tx2)">Cargando…</div>');
+  const peds = await load('pedidos.json');
+  const xs = erpQuienAgg(peds, '01' + base);
+  ERP_QUIEN = { base, xs };
+  if (!xs.length) { erpFichaAbrir(`Artículo ${base} · quién lo pidió`, '<div style="padding:24px 16px;color:var(--tx2)">Nadie tiene pedidos de este artículo en el ERP.</div>'); return; }
+  erpFichaQuienVer();
+}
 /* 03-12 (Manu: "cuál fue el motivo por el cual están pedidos y nunca se les despachó"): por cada cliente
    que espera, por qué no se ha despachado. Magic = la tienda propia (traspaso interno, no es una deuda a
    un cliente). Bloqueado = el ERP trabó el pedido o la ficha. Sin cupo = crédito copado. Lo demás no tiene
@@ -18925,13 +18942,23 @@ function erpFichaQuienVer() {
   if (!ERP_QUIEN) return;
   const { base, xs } = ERP_QUIEN;
   const esc = s => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;');
+  const fCorta = f => f ? f.slice(8, 10) + '/' + f.slice(5, 7) + '/' + f.slice(0, 4) : '';
+  const anioActual = new Date().getFullYear();
   const filas = xs.map(q2 => { const falta = Math.max(0, q2.u - q2.d), av = q2.u ? Math.round(q2.d / q2.u * 100) : 0;
     const mot = erpMotivoPend(q2);
     const motHtml = mot ? `<span class="badge" title="${esc(mot[2])}" style="background:var(--${mot[3]}10);color:var(--${mot[3]});font-size:10px;padding:2px 7px;white-space:nowrap">${mot[1]}</span>` : '<span class="td-dim" style="font-size:11px">—</span>';
-    return `<tr><td style="font-weight:600;min-width:0">${esc(q2.nombre)}<span style="display:block;font-weight:400;font-size:11px;color:var(--tx2)">${esc([q2.vendedor, q2.n > 1 ? `${q2.n} pedidos` : ''].filter(Boolean).join(' · '))}</span>${Object.keys(q2.pt).length && typeof chipsTalla === 'function' ? chipsTalla('Pidió', q2.pt) : ''}</td>
+    // De qué año viene el pedido pendiente (Manu, 03-12): viejo = 2+ años, en rojo
+    const yDesde = q2.fdesde ? +q2.fdesde.slice(0, 4) : null;
+    const viejo = yDesde != null && yDesde <= anioActual - 2;
+    const antig = q2.fdesde ? `<span style="display:block;font-size:10.5px;color:var(--${viejo ? 'er' : 'tx2'})">Pedido ${q2.fdesde.slice(0, 4) === q2.fhasta.slice(0, 4) ? 'de ' + fCorta(q2.fdesde) : 'desde ' + fCorta(q2.fdesde) + ' a ' + fCorta(q2.fhasta)}${viejo ? ' · <b>viejo</b>' : ''}</span>` : '';
+    return `<tr><td style="font-weight:600;min-width:0">${esc(q2.nombre)}<span style="display:block;font-weight:400;font-size:11px;color:var(--tx2)">${esc([q2.vendedor, q2.n > 1 ? `${q2.n} pedidos` : ''].filter(Boolean).join(' · '))}</span>${antig}${Object.keys(q2.pt).length && typeof chipsTalla === 'function' ? chipsTalla('Pidió', q2.pt) : ''}</td>
     <td class="num" style="font-size:14px">${fmt(q2.u)}</td>
     <td class="num">${falta ? `<b style="font-size:14px;color:var(--wa)">${fmt(falta)}</b>` : '<b style="font-size:13px;color:var(--ok)">Al día ✓</b>'}<span style="display:block;font-size:10.5px;color:var(--tx2)">${fmt(q2.d)} despachadas · ${av}%</span><span style="display:block;height:4px;background:var(--bg);border-radius:2px;margin-top:3px;overflow:hidden"><span style="display:block;height:4px;width:${Math.min(100, av)}%;background:var(--ok)"></span></span></td>
     <td>${motHtml}</td></tr>`; }).join('');
+  // Rango de años de los pedidos que todavía tienen saldo
+  const fds = xs.map(q2 => q2.fdesde).filter(Boolean).sort();
+  const fhs = xs.map(q2 => q2.fhasta).filter(Boolean).sort();
+  const rango = fds.length ? (fds[0].slice(0, 4) === fhs[fhs.length - 1].slice(0, 4) ? `del ${fds[0].slice(0, 4)}` : `desde ${fds[0].slice(0, 4)} a ${fhs[fhs.length - 1].slice(0, 4)}`) : '';
   const pend = xs.filter(q2 => (q2.u - q2.d) > 0);
   const cuenta = { mg: 0, bl: 0, cu: 0, ok: 0 };
   pend.forEach(q2 => { const m = erpMotivoPend(q2); if (m) cuenta[m[0]]++; });
@@ -18942,10 +18969,10 @@ function erpFichaQuienVer() {
   erpFichaAbrir(`Artículo ${base} · quién lo pidió`, `
     <div style="padding:12px 16px">
       <button class="erp-fbtn" onclick="erpFichaArt('${base}')" style="margin-bottom:10px">‹ Volver a la ficha</button>
-      ${resumen ? `<div style="font-size:12.5px;color:var(--tx2);margin-bottom:8px">De los que esperan: ${resumen}.</div>` : ''}
+      ${resumen || rango ? `<div style="font-size:12.5px;color:var(--tx2);margin-bottom:8px">${resumen ? `De los que esperan: ${resumen}.` : ''}${rango ? ` Pedidos ${rango}.` : ''}</div>` : ''}
       <table class="erp-tabla erp-ficha-quien"><thead><tr><th>Cliente</th><th class="num">Pidió</th><th class="num" style="min-width:120px">Le falta</th><th title="Por qué no se le ha despachado">Por qué no se despacha</th></tr></thead>
       <tbody>${filas}</tbody></table>
-      <div class="td-dim" style="font-size:11px;margin-top:6px">${fmt(xs.length)} clientes · ordenados por lo que les falta · sin valores en plata. El motivo sale de la ficha del cliente en el ERP (bloqueo, cupo) y de si es Magic.</div>
+      <div class="td-dim" style="font-size:11px;margin-top:6px">${fmt(xs.length)} clientes · ordenados por lo que les falta · sin valores en plata. Bajo cada cliente va el año del pedido pendiente (en rojo si tiene 2+ años). El motivo sale de la ficha del cliente en el ERP (bloqueo, cupo) y de si es Magic.</div>
     </div>`);
 }
 async function erpFichaCli(nombre) {
