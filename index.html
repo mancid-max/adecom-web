@@ -4,7 +4,7 @@
 <title>ADECOM</title>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="adecom-build" content="2026-12-04-2">
+<meta name="adecom-build" content="2026-12-04-3">
 <meta name="theme-color" content="#17324D">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -18823,7 +18823,7 @@ async function erpFichaArt(base) {
   const ttTiendas = [...new Set([...tTallas, ...Object.keys(knTallas).filter(t => knTallas[t] > 0), ...Object.keys(peruTallas).filter(t => peruTallas[t] > 0)])].sort((a, b) => (+a || 99) - (+b || 99));
   const extra = [enCajas ? `En cajas: <b>${fmt(enCajas)}</b>${cajasSG !== enCajas ? ` (SG ${fmt(cajasSG)})` : ''}` : '',
     pend ? `En camino a bodega: <b>${fmt(pend)}</b>` : '', prog ? `Sin cortar: <b>${fmt(prog)}</b>` : '',
-    porCortar ? `Falta cortar: <b>${fmt(porCortar)}</b>` : ''].filter(Boolean).join(' · ');
+    porCortar ? `Falta cortar por talla: <b>${fmt(porCortar)}</b>` : ''].filter(Boolean).join(' · ');
   const cuerpo = `
   <div class="erp-ficha" style="display:flex;gap:16px;padding:14px 16px;flex-wrap:wrap;align-items:flex-start">
     ${img ? `<div style="flex:0 0 160px">${img}</div>` : ''}
@@ -18864,6 +18864,20 @@ async function erpFichaArt(base) {
         return `<div style="margin-top:10px;display:flex;align-items:center;gap:10px;flex-wrap:wrap">
           <button class="erp-fbtn" onclick="erpFichaQuienVer()" style="font-weight:600">Quién lo pidió ›</button>
           <span class="td-dim" style="font-size:12px">${fmt(xs2.length)} ${xs2.length === 1 ? 'cliente' : 'clientes'}${falta ? ` · faltan <b>${fmt(falta)}</b>` : ' · al día'}${resumen ? ` · ${resumen}` : ''}</span></div>`; })()}
+      ${(() => {
+        /* 04-12 (Manu): "cuando ya corté y se despachó, ya estaría listo, solo falta despachar, para no cortar".
+           A nivel del modelo: si el stock alcanza para lo que falta despachar, NO hay que cortar — solo despachar.
+           Solo cuando ni el stock cubre lo pendiente hay que cortar la diferencia. El "falta cortar por talla"
+           (más fino) queda abajo, porque el stock puede estar en otras tallas. */
+        const ped = f0.total || 0, saldo = f0.saldo || 0, stk = f0.stock || 0;
+        if (ped <= 0) return '';
+        let txt, col;
+        if (saldo <= 0) { txt = '✓ Listo · todo despachado, no queda pendiente de este modelo'; col = 'ok'; }
+        else if (stk >= saldo) { txt = `✓ No hay que cortar · el stock (${fmt(stk)}) alcanza para despachar los ${fmt(saldo)} que faltan. Solo despachar.`; col = 'ok'; }
+        else { txt = `✂ Falta cortar ${fmt(saldo - stk)} · el stock (${fmt(stk)}) no cubre los ${fmt(saldo)} pendientes de despachar`; col = 'wa'; }
+        const nota = (stk >= saldo && porCortar > 0) ? ` <span style="color:var(--tx3);font-weight:400">· ojo: por talla faltan ${fmt(porCortar)} en algunas tallas</span>` : '';
+        return `<div style="margin-top:10px;padding:8px 11px;border-radius:8px;background:var(--${col}10);border-left:3px solid var(--${col});font-size:12.5px;color:var(--${col});font-weight:600">${txt}${nota}</div>`;
+      })()}
       ${extra ? `<div style="font-size:12px;color:var(--tx2);margin-top:10px">${extra}</div>` : ''}
       <div style="margin-top:10px"><div class="flbl" style="margin-bottom:4px">Producción</div>
       ${ocsAbiertas.length ? `
