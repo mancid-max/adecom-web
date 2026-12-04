@@ -4,7 +4,7 @@
 <title>ADECOM</title>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="adecom-build" content="2026-12-04-1">
+<meta name="adecom-build" content="2026-12-04-2">
 <meta name="theme-color" content="#17324D">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -2533,7 +2533,7 @@ function secDetalleColor() {
   </div>
   ${grafCard('dcGraf', '¿Qué modelo se pide más y cuánto está cortado?', 'Los 15 modelos más pedidos de lo que se ve: la barra azul es lo pedido y la gris azulada lo cortado (todas sus órdenes de corte); la diferencia es lo que falta por cubrir. Toca una barra para ver sus colores.', 760)}
   <div class="tbl-card">
-    <div class="tbl-head xl-head"><div class="xl-izq"><div class="card-ttl" style="margin:0">Pedidos por modelo y color</div><div class="card-sub" style="margin:2px 0 0">▸ despliega los colores de un modelo · toca un color para abrir sus tallas por cliente.</div></div>${btnExcel()}<div class="xl-der"></div></div>
+    <div class="tbl-head xl-head"><div class="xl-izq"><div class="card-ttl" style="margin:0">Pedidos por modelo y color</div><div class="card-sub" style="margin:2px 0 0">▸ despliega los colores de un modelo · toca un color para abrir sus tallas por cliente.</div></div>${btnExcel()}<div class="xl-der"><button type="button" class="seg" style="border:1px solid var(--bd2)" onclick="printTable({table:document.getElementById('dcBody').closest('table'),title:'Pedidos por modelo y color',subtitle:(document.getElementById('dcFoot')?.textContent||'')})">🖨 Imprimir</button></div></div>
     <div class="tbl-scroll">
       <table>
         <thead><tr><th>Modelo base</th><th>Tipo</th><th>Variantes</th><th class="r">Unidades</th><th class="r">▸</th></tr></thead>
