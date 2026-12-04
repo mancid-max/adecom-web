@@ -4,7 +4,7 @@
 <title>ADECOM</title>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="adecom-build" content="2026-12-03-3">
+<meta name="adecom-build" content="2026-12-04-1">
 <meta name="theme-color" content="#17324D">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -2686,14 +2686,20 @@ async function secStock() {
      la de la demanda del artículo, no de una sucursal. */
   const PED_VIEJO_DIAS = 330;
   const hoyMs = Date.now();
-  const PED_EDAD = {};   // art → días que lleva esperando su pedido pendiente más viejo
+  const PED_EDAD = {};       // art → días del pedido pendiente más viejo (todo)
+  const PED_EDAD_CLI = {};   // art → días del más viejo SIN Magic
+  const MAG_SAL = {};        // art → saldo pendiente que es de Magic (la tienda propia)
   for (const p of (Array.isArray(peds) ? peds : [])) {
     const f = p.fecha_iso || '';
-    if (!f) continue;
-    const d = Math.floor((hoyMs - new Date(f + 'T00:00:00').getTime()) / 86400000);
-    for (const l of (p.lineas || [])) if ((l.sal || 0) > 0) {
+    const mg = typeof esMagic === 'function' && esMagic(p);
+    const d = f ? Math.floor((hoyMs - new Date(f + 'T00:00:00').getTime()) / 86400000) : null;
+    for (const l of (p.lineas || [])) { if ((l.sal || 0) <= 0) continue;
       const a = String(l.art || '');
-      if (PED_EDAD[a] == null || d > PED_EDAD[a]) PED_EDAD[a] = d;
+      if (mg) MAG_SAL[a] = (MAG_SAL[a] || 0) + (l.sal || 0);
+      if (d != null) {
+        if (PED_EDAD[a] == null || d > PED_EDAD[a]) PED_EDAD[a] = d;
+        if (!mg && (PED_EDAD_CLI[a] == null || d > PED_EDAD_CLI[a])) PED_EDAD_CLI[a] = d;
+      }
     }
   }
 
@@ -2727,6 +2733,8 @@ async function secStock() {
       const disp = Math.max(0, (r.prendas||0) - ped);
       const pedEdad = ped > 0 ? (PED_EDAD[String(r.art)] ?? null) : null;   // días del pedido pendiente más viejo
       const pedVieja = pedEdad != null && pedEdad >= PED_VIEJO_DIAS;        // cerca de 1 año o más → rojo
+      const pedMag = Math.min(ped, MAG_SAL[String(r.art)] || 0);           // parte del pedido que es de Magic
+      const pedEdadCli = (ped - pedMag) > 0 ? (PED_EDAD_CLI[String(r.art)] ?? null) : null;   // antigüedad del más viejo sin Magic
       const sucAttrs = sucList.map(s => `data-s${s}="${r.suc?.[s]||0}"`).join(' ');
       const cajAttrs = sucList.map(s => `data-caj${s}="${r.cajas?.[s]||0}"`).join(' ');
       const tallaEntries = Object.entries(r.tallas||{});
@@ -2754,7 +2762,7 @@ async function secStock() {
       const [prob, motivo] = admin ? stProblema(r) : [null, ''];
       const clickCls = tallaEntries.length ? '' : ' no-click';
       const chevron  = tallaEntries.length ? `<span class="chv" style="font-size:10px;color:var(--tx3);float:right">▸</span>` : '';
-      return `<tr class="st-row${clickCls}" data-temp="${r.temp}" data-neg="${r.neg||0}" data-prendas="${r.prendas||0}" data-total="${r.total||0}" data-cajall="${r.cajas_total||0}" data-bota="${(r.bota||'').toLowerCase()}" data-q="${r.art} ${r.modelo}" data-pr="${pr ? Math.round(pr) : ''}" data-ped="${ped}" data-disp="${disp}" data-prob="${prob || ''}" data-pedvieja="${pedVieja ? 1 : ''}" data-pededad="${pedEdad ?? ''}" ${sucAttrs} ${cajAttrs}>
+      return `<tr class="st-row${clickCls}" data-temp="${r.temp}" data-neg="${r.neg||0}" data-prendas="${r.prendas||0}" data-total="${r.total||0}" data-cajall="${r.cajas_total||0}" data-bota="${(r.bota||'').toLowerCase()}" data-q="${r.art} ${r.modelo}" data-pr="${pr ? Math.round(pr) : ''}" data-ped="${ped}" data-disp="${disp}" data-prob="${prob || ''}" data-pedvieja="${pedVieja ? 1 : ''}" data-pededad="${pedEdad ?? ''}" data-pedtot="${ped}" data-pedmag="${pedMag}" data-pededadcli="${pedEdadCli ?? ''}" ${sucAttrs} ${cajAttrs}>
         <td class="td-code">${artImg(r.art)}${r.art}${prob ? ` <span class="st-prob p-${prob}" title="${esc(motivo)}">${ST_PROB_TXT[prob]}</span>` : ''}</td>
         <td><span class="badge ${tc.cls}">T${r.temp}</span></td>
         <td class="td-dim">${r.modelo}</td>
@@ -18924,8 +18932,8 @@ function erpQuienAgg(peds, pref) {
       if (tl && tl.pt) for (const [ta, uu] of Object.entries(tl.pt)) ptAcc[ta] = (ptAcc[ta] || 0) + (Number(uu) || 0); }
     if (!u) continue;
     const k = String(p.nombre || p.rut || '').trim().toUpperCase();
-    const q2 = quien[k] || (quien[k] = { nombre: p.nombre || p.rut, vendedor: p.vendedor || '', n: 0, u: 0, d: 0, pt: {}, bloq: false, magic: false, cli: null, fdesde: '', fhasta: '' });
-    q2.n++; q2.u += u; q2.d += dd;
+    const q2 = quien[k] || (quien[k] = { nombre: p.nombre || p.rut, vendedor: p.vendedor || '', n: 0, u: 0, d: 0, pt: {}, bloq: false, magic: false, cli: null, fdesde: '', fhasta: '', peds: [] });
+    q2.n++; q2.u += u; q2.d += dd; q2.peds.push({ f: p.fecha_iso || '', ciu: p.ciudad || '', u, d: dd, sal });
     if (p.bloqueo) q2.bloq = true;
     if (typeof esMagic === 'function' && esMagic(p)) q2.magic = true;
     if (p.cli && !q2.cli) q2.cli = p.cli;
@@ -18962,23 +18970,37 @@ function erpMotivoPend(q2) {
   if (d != null && d <= 0) return ['cu', ...ERP_MOT_TXT.cu];
   return ['ok', ...ERP_MOT_TXT.ok];
 }
+/* 04-12 (Manu): al tocar el "Pidió" de un cliente, desplegar SUS pedidos por fecha, para ver cuáles son
+   viejos (ya entregados hace rato) y cuáles nuevos/pendientes. Así se aclara por qué el total acumulado
+   se ve alto: suma pedidos de todo el período, no solo lo vigente. */
+function erpQuienDet(i) {
+  const r = document.getElementById('qd-' + i); if (r) r.style.display = r.style.display === 'none' ? '' : 'none';
+  const b = document.getElementById('qb-' + i); if (b) { const s = b.querySelector('.qarr'); if (s) s.textContent = r && r.style.display !== 'none' ? '▴' : '▾'; }
+}
 function erpFichaQuienVer() {
   if (!ERP_QUIEN) return;
   const { base, xs } = ERP_QUIEN;
   const esc = s => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;');
   const fCorta = f => f ? f.slice(8, 10) + '/' + f.slice(5, 7) + '/' + f.slice(0, 4) : '';
   const anioActual = new Date().getFullYear();
-  const filas = xs.map(q2 => { const falta = Math.max(0, q2.u - q2.d), av = q2.u ? Math.round(q2.d / q2.u * 100) : 0;
+  const filas = xs.map((q2, i) => { const falta = Math.max(0, q2.u - q2.d), av = q2.u ? Math.round(q2.d / q2.u * 100) : 0;
     const mot = erpMotivoPend(q2);
     const motHtml = mot ? `<span class="badge" title="${esc(mot[2])}" style="background:var(--${mot[3]}10);color:var(--${mot[3]});font-size:10px;padding:2px 7px;white-space:nowrap">${mot[1]}</span>` : '<span class="td-dim" style="font-size:11px">—</span>';
     // De qué año viene el pedido pendiente (Manu, 03-12): viejo = 2+ años, en rojo
     const yDesde = q2.fdesde ? +q2.fdesde.slice(0, 4) : null;
     const viejo = yDesde != null && yDesde <= anioActual - 2;
     const antig = q2.fdesde ? `<span style="display:block;font-size:10.5px;color:var(--${viejo ? 'er' : 'tx2'})">Pedido ${q2.fdesde.slice(0, 4) === q2.fhasta.slice(0, 4) ? 'de ' + fCorta(q2.fdesde) : 'desde ' + fCorta(q2.fdesde) + ' a ' + fCorta(q2.fhasta)}${viejo ? ' · <b>viejo</b>' : ''}</span>` : '';
+    const dets = (q2.peds || []).slice().sort((a, b) => (a.f < b.f ? -1 : a.f > b.f ? 1 : 0)).map(pe => {
+      const d2 = pe.f ? Math.floor((Date.now() - new Date(pe.f + 'T00:00:00').getTime()) / 86400000) : null;
+      const vj = d2 != null && d2 >= 330;
+      const est = pe.sal > 0 ? `<span style="color:var(--wa)">falta ${fmt(pe.sal)}</span>` : '<span style="color:var(--ok)">entregado ✓</span>';
+      return `<tr style="${vj ? 'color:var(--er)' : ''}"><td>${fCorta(pe.f)}${vj ? ' 🕰️' : ''}</td><td>${esc(pe.ciu || '—')}</td><td class="num">${fmt(pe.u)}</td><td class="num">${fmt(pe.d)}</td><td class="num">${est}</td></tr>`;
+    }).join('');
+    const detRow = `<tr class="erp-quien-det" id="qd-${i}" style="display:none"><td colspan="4" style="padding:2px 0 10px"><div style="background:var(--bg);border-radius:8px;padding:8px 10px"><div style="font-size:11px;color:var(--tx2);margin-bottom:5px">📅 Pedidos de este cliente por fecha (🕰️ = más de 11 meses):</div><table class="erp-tabla" style="width:100%;font-size:12px"><thead><tr><th>Fecha</th><th>Ciudad / Sucursal</th><th class="num">Pidió</th><th class="num">Entregado</th><th class="num">Estado</th></tr></thead><tbody>${dets}</tbody></table></div></td></tr>`;
     return `<tr><td style="font-weight:600;min-width:0">${esc(q2.nombre)}<span style="display:block;font-weight:400;font-size:11px;color:var(--tx2)">${esc([q2.vendedor, q2.n > 1 ? `${q2.n} pedidos` : ''].filter(Boolean).join(' · '))}</span>${antig}${Object.keys(q2.pt).length && typeof chipsTalla === 'function' ? chipsTalla('Pidió', q2.pt) : ''}</td>
-    <td class="num" style="font-size:14px">${fmt(q2.u)}</td>
+    <td class="num" style="font-size:14px"><button type="button" id="qb-${i}" onclick="event.stopPropagation();erpQuienDet(${i})" style="background:none;border:0;color:inherit;font:inherit;cursor:pointer;border-bottom:1px dotted var(--tx3);padding:0" title="Ver los pedidos por fecha">${fmt(q2.u)} <span class="qarr" style="font-size:10px">▾</span></button></td>
     <td class="num">${falta ? `<b style="font-size:14px;color:var(--wa)">${fmt(falta)}</b>` : '<b style="font-size:13px;color:var(--ok)">Al día ✓</b>'}<span style="display:block;font-size:10.5px;color:var(--tx2)">${fmt(q2.d)} despachadas · ${av}%</span><span style="display:block;height:4px;background:var(--bg);border-radius:2px;margin-top:3px;overflow:hidden"><span style="display:block;height:4px;width:${Math.min(100, av)}%;background:var(--ok)"></span></span></td>
-    <td>${motHtml}</td></tr>`; }).join('');
+    <td>${motHtml}</td></tr>${detRow}`; }).join('');
   // Rango de años de los pedidos que todavía tienen saldo
   const fds = xs.map(q2 => q2.fdesde).filter(Boolean).sort();
   const fhs = xs.map(q2 => q2.fhasta).filter(Boolean).sort();
@@ -18996,7 +19018,7 @@ function erpFichaQuienVer() {
       ${resumen || rango ? `<div style="font-size:12.5px;color:var(--tx2);margin-bottom:8px">${resumen ? `De los que esperan: ${resumen}.` : ''}${rango ? ` Pedidos ${rango}.` : ''}</div>` : ''}
       <table class="erp-tabla erp-ficha-quien"><thead><tr><th>Cliente</th><th class="num">Pidió</th><th class="num" style="min-width:120px">Le falta</th><th title="Por qué no se le ha despachado">Por qué no se despacha</th></tr></thead>
       <tbody>${filas}</tbody></table>
-      <div class="td-dim" style="font-size:11px;margin-top:6px">${fmt(xs.length)} clientes · ordenados por lo que les falta · sin valores en plata. Bajo cada cliente va el año del pedido pendiente (en rojo si tiene 2+ años). El motivo sale de la ficha del cliente en el ERP (bloqueo, cupo) y de si es Magic.</div>
+      <div class="td-dim" style="font-size:11px;margin-top:6px">${fmt(xs.length)} clientes · ordenados por lo que les falta · sin valores en plata. <b>Toca el número "Pidió" para ver los pedidos por fecha</b> (así se ve qué es viejo ya entregado y qué es nuevo pendiente). El motivo sale de la ficha del cliente en el ERP (bloqueo, cupo) y de si es Magic.</div>
     </div>`);
 }
 async function erpFichaCli(nombre) {
