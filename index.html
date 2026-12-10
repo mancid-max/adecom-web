@@ -4,7 +4,7 @@
 <title>ADECOM</title>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="adecom-build" content="2026-12-10-1">
+<meta name="adecom-build" content="2026-12-10-2">
 <meta name="theme-color" content="#17324D">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -1187,6 +1187,10 @@ body.menu-oculto .fbar.fija{left:24px}
     <button class="nav-item" data-sec="pvc" data-ttl="Pedido vs Corte" data-admin-only>
       <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><line x1="20" y1="4" x2="8.12" y2="15.88"/><line x1="14.47" y1="14.48" x2="20" y2="20"/><line x1="8.12" y1="8.12" x2="12" y2="12"/></svg>
       Pedido vs Corte
+    </button>
+    <button class="nav-item" data-sec="ofrecer" data-ttl="Para ofrecer" data-admin-only>
+      <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12v10H4V12"/><path d="M2 7h20v5H2z"/><path d="M12 22V7"/><path d="M12 7H7.5a2.5 2.5 0 0 1 0-5C11 2 12 7 12 7z"/><path d="M12 7h4.5a2.5 2.5 0 0 0 0-5C13 2 12 7 12 7z"/></svg>
+      Para ofrecer
     </button>
 
     <div class="sb-grp">Stocks</div>
@@ -8256,6 +8260,113 @@ async function secPVC() {
   ${grafCard('pvcGraf', '¿Qué cortar primero? Lo que más falta', 'Los 15 artículos con más falta de lo que se ve (cambia con la temporada, los filtros y la búsqueda): en azul lo que ya está programado, hay que apurar ese corte; en gris azulado lo que falta programar. Toca una barra para ver a quién se le debe.', 300)}
   </div>`;
 }
+/* ── PARA OFRECER ────────────────────────────────────────────────
+   Una fila por artículo, limpia para imprimir, con los filtros de Trazabilidad (Manu, 10-12-2026: "otra sección
+   como Trazabilidad... bodega + producción, su total, el pedido y lo que queda, y dónde está"). Reusa el MISMO
+   cálculo de Pedido vs Corte (pvcFilasDe) para que los números calcen: Bodega = stk, Producción = pro,
+   Total = stk+pro, Pedido = saldo pendiente (sal), Queda = Total − Pedido (= diff: + para ofrecer, − falta cortar). */
+let OFR_T = null;
+function ofrFilas(t, ftMap, exMap) {
+  return pvcFilasDe(t, ftMap, exMap, false).sort((a, b) => {
+    if (a.diff >= 0 && b.diff >= 0) return b.diff - a.diff;
+    if (a.diff < 0 && b.diff < 0) return a.diff - b.diff;
+    return b.diff >= 0 ? 1 : -1;
+  });
+}
+function ofrRowsHtml(filas, t) {
+  const tc = tcFor(t);
+  if (!filas.length) return `<tr class="no-click"><td colspan="8" style="text-align:center;padding:20px;color:var(--tx3)">Sin artículos en T${t}</td></tr>`;
+  const chip = e => `<span style="display:inline-block;background:${etapaClr(e)}20;color:${etapaClr(e)};border-radius:10px;padding:1px 7px;font-size:10px;font-weight:700;margin-right:2px;white-space:nowrap">${e}</span>`;
+  const progChip = `<span style="display:inline-block;background:var(--ac10);color:var(--ac);border-radius:10px;padding:1px 7px;font-size:10px;font-weight:700;white-space:nowrap">Programado</span>`;
+  return filas.map(f => {
+    const etapaEntries = Object.entries(f.etapas).sort((a, b) => (ETAPA_RANK[b[0]] ?? -2) - (ETAPA_RANK[a[0]] ?? -2));
+    const etapasList = etapaEntries.map(([e]) => e);
+    const total = f.stk + f.pro, queda = f.diff;
+    const estadoKey = queda > 0 ? 'ofrecer' : queda < 0 ? 'cortar' : 'ok';
+    const qcol = queda > 0 ? 'var(--ok)' : queda < 0 ? 'var(--er)' : 'var(--tx3)';
+    const donde = etapasList.length
+      ? etapasList.slice(0, 2).map(chip).join('') + (f.prog ? progChip : '')
+      : (f.prog ? progChip : '<span style="color:var(--tx3)">—</span>');
+    const botaTiro = [f.bota, f.tiro].filter(Boolean).join(' · ');
+    const q = [f.art, f.base, `${f.base}-${f.mod}`, f.bota, f.tiro, f.tela, ...etapasList, ...f.ocs.map(o => o.oc || '')].join(' ').toLowerCase();
+    return `<tr class="no-click ofr-row" data-estado="${estadoKey}" data-etapas="${etapasList.join('|')}" data-prog="${f.prog ? 1 : ''}" data-q="${q}">
+      <td class="td-code">${f.base}-${f.mod}${botaTiro ? `<div class="td-dim" style="font-size:11px;font-weight:400">${botaTiro}</div>` : ''}</td>
+      <td><span class="badge ${tc.cls}">T${t}</span></td>
+      <td class="r td-num">${f.stk ? fmt(f.stk) : '—'}</td>
+      <td class="r td-num" style="color:var(--ac)">${f.pro ? fmt(f.pro) : '—'}</td>
+      <td class="r td-num" style="font-weight:700">${total ? fmt(total) : '—'}</td>
+      <td class="r td-num" style="color:${f.sal > 0 ? 'var(--wa)' : 'var(--tx3)'}">${f.sal ? fmt(f.sal) : '—'}</td>
+      <td class="r td-num" style="font-weight:700;color:${qcol}">${queda > 0 ? '+' : ''}${queda ? fmt(queda) : '—'}</td>
+      <td style="white-space:normal">${donde}</td>
+    </tr>`;
+  }).join('');
+}
+async function secOfrecer() {
+  const ft = await load('full_table.json');
+  await load('pedidos.json');
+  await load('cajas.json');
+  const exMap = await load('pvc_ex.json');
+  await load('telas.json');
+  STOCK_MAP = buildStockMap(await load('saldos_bodega.json'));
+  const ftMap = buildFtMap(ft);
+  const byTemp = buildByTemp();
+  const temps = tempsVivas(byTemp);
+  if (!temps.length) return makePH('<path d="M20 7h-9M14 17H5M17 3v4M7 13v8"/>', 'Para ofrecer', 'Sin datos de pedidos');
+  const defT = (OFR_T && temps.includes(OFR_T)) ? OFR_T : tempDefecto(temps);
+  OFR_T = defT;
+  const filas = ofrFilas(defT, ftMap, exMap);
+  return `
+  <div class="fbar">
+    <div class="fbar-row">
+      <div class="fgrp" style="flex:1 1 220px;min-width:0"><span class="flbl">Buscar</span><input id="ofrSearch" class="finput fsearch" placeholder="Modelo, bota, OC…" style="width:100%"></div>
+      <div class="fgrp"><span class="flbl">Temporada</span>
+      <div class="segs" id="ofrTempSegs">${temps.map(t => `<button class="seg${t === defT ? ' on' : ''}" data-t="${t}">T${t}</button>`).join('')}</div></div>
+    </div>
+    <div class="fbar-row">
+      <div class="fgrp"><span class="flbl">Etapa</span>
+      <div class="segs" id="ofrEtapaSegs">
+        <button class="seg on" data-etapa="all">Todas</button>
+        <button class="seg" data-etapa="final" title="Lavandería y Terminación: la recta final de la producción">De lavandería en adelante</button>
+        <button class="seg" data-etapa="Terminación">Terminación</button>
+        <button class="seg" data-etapa="Lavandería">Lavandería</button>
+        <button class="seg" data-etapa="Costura">Costura</button>
+        <button class="seg" data-etapa="T.Externo">T.Externo</button>
+        <button class="seg" data-etapa="Limpiado">Limpiado</button>
+        <button class="seg" data-etapa="Corte">Corte</button>
+      </div></div>
+      <div class="fgrp"><span class="flbl">Ver</span>
+      <div class="segs" id="ofrEstadoSegs">
+        <button class="seg on" data-estado="all">Todos</button>
+        <button class="seg" data-estado="ofrecer" title="Solo los que tienen algo para ofrecer (queda en positivo)">Solo para ofrecer</button>
+        <button class="seg" data-estado="cortar" title="Los que no alcanzan: falta cortar">Falta cortar</button>
+      </div></div>
+    </div>
+  </div>
+  <div class="tbl-card">
+    <div class="tbl-head xl-head" style="gap:8px">
+      <div class="xl-izq"><div class="card-ttl" style="margin:0">Para ofrecer — una fila por artículo</div></div>
+      ${btnExcel()}
+      <button class="seg" id="ofrPrint" title="Imprime los artículos que estás viendo con los filtros aplicados" style="border:1px solid var(--bd2)">🖨 Imprimir</button>
+    </div>
+    <div class="tbl-scroll">
+      <table id="ofrTable">
+        <thead><tr>
+          <th>Artículo</th>
+          <th>Temp</th>
+          <th class="r" title="Stock libre en San Gerardo (sin las prendas ya en cajas)">Bodega</th>
+          <th class="r" title="Lo que viene en camino: cortado que aún no llega a bodega + lo que a esas órdenes les falta cortar">Producción</th>
+          <th class="r" title="Bodega + Producción: todo lo que tienes y lo que viene">Total</th>
+          <th class="r" title="Lo que los clientes ya pidieron y falta despachar (saldo pendiente)">Pedido</th>
+          <th class="r" data-xl-sem title="Total − Pedido: en positivo es lo que te queda para ofrecer; en negativo, lo que falta cortar">Queda p/ ofrecer</th>
+          <th title="En qué etapa viene la producción de ese artículo">Dónde está</th>
+        </tr></thead>
+        <tbody id="ofrBody">${ofrRowsHtml(filas, defT)}</tbody>
+      </table>
+      <div class="tbl-foot" id="ofrFoot">${filas.length} artículos · T${defT} · ordenados por lo que más sobra para ofrecer</div>
+    </div>
+  </div>`;
+}
+
 /* ── ESTADO DE RESULTADO ─────────────────────────────────────── */
 async function secER() {
   const d = await load('estado_resultado.json');
@@ -12580,6 +12691,7 @@ const SECS = {
   'bi-prod':        () => biProd(),
   'bi-er':          () => biEr(),
   'pvc':            () => secPVC(),
+  'ofrecer':        () => secOfrecer(),
   'stock':          () => secStock(),
   'entradas':       () => secEntradas(),
   'kennedy':        () => secKennedy(),
@@ -13440,6 +13552,7 @@ const GUIA_TEXTOS = {
   'detalle-color': { preguntas: ['¿Qué modelos y colores se piden más?'], que: 'Qué se pidió por modelo y color en la temporada, con sus tallas. Toca un modelo para abrir sus colores.', primero: 'Los modelos más pedidos: son los que no pueden faltar en bodega.' },
   top10:          { preguntas: ['¿Qué clientes grandes están atrasados?'], que: 'Los clientes que más piden en la temporada, cuánto se les despachó y cuánto falta. Puedes ver 10, 20, 50 o todos.', primero: 'Los de arriba con menos avance: son grandes y están esperando.' },
   pvc:            { preguntas: ['¿Qué corto primero esta semana?'], que: 'Pedido contra corte: qué artículos no alcanza a cubrir la bodega ni la producción y hay que cortar, y cuáles sobran para ofrecer.', primero: 'La tarjeta de lo que falta programar y el gráfico "¿Qué cortar primero?".' },
+  ofrecer:        { preguntas: ['¿Qué tengo para ofrecer?'], que: 'Una fila por artículo, limpia para imprimir: bodega + producción, su total, el pedido pendiente y lo que queda para ofrecer (total − pedido). Con los filtros de Trazabilidad (temporada, etapa, de lavandería en adelante).', primero: 'Los de arriba: los que más sobra tienen para ofrecer.' },
   stock:          { preguntas: ['¿Qué artículos tengo de sobra para ofrecer?'], que: 'El stock del ERP por artículo y talla, con su valor aproximado. Busca primero; los filtros acotan por temporada y estado.', primero: 'Los negativos: son errores que hay que corregir en el ERP.' },
   entradas:       { preguntas: ['¿Qué cayó a bodega esta semana?', '¿Cuánto ingresó hoy?'], que: 'Lo que cae a bodega día a día: las órdenes que terminaron Terminación, con sus prendas entregadas. Se filtra por fecha (período o rango) y por artículo u OC.', primero: 'El día de hoy, para saber qué ingresó recién.' },
   kennedy:        { preguntas: ['¿Qué debo reponer en la tienda?'], que: 'El stock de la tienda Kennedy desde Bsale, por artículo y talla, con su valor.', primero: 'Lo de colecciones antiguas: es plata parada en la tienda.' },
@@ -13549,7 +13662,7 @@ const guiaPrefijo = () => {
   return s.length > 600 ? s.slice(0, 597) + '…] ' : s;
 };
 /* Lo urgente de la sección, dentro de la burbuja: las alertas que apuntan a esta sección y, aparte, las de su área */
-const GUIA_AREAS = { telas: ['Producción'], tabla: ['Producción'], programado: ['Producción'], cuadrados: ['Producción'], metas: ['Producción'], pvc: ['Producción'], 'bi-prod': ['Producción'],
+const GUIA_AREAS = { telas: ['Producción'], tabla: ['Producción'], programado: ['Producción'], cuadrados: ['Producción'], metas: ['Producción'], pvc: ['Producción'], ofrecer: ['Producción', 'Despacho'], 'bi-prod': ['Producción'],
   'detalle-color': ['Producción', 'Despacho'], 'venta-despacho': ['Despacho', 'Bodega'], debemos: ['Despacho', 'Bodega'], cajas: ['Bodega', 'Despacho'], top10: ['Despacho'],
   'rep-pedidos': ['Despacho'], 'reporte-venta': ['Despacho'], proyecciones: ['Despacho'], deudas: ['Cobranza'], clientes: ['Cobranza', 'Despacho'], 'bi-clientes': ['Cobranza'],
   stock: ['Stock', 'Bodega'], kennedy: ['Stock'], 'bi-kennedy': ['Stock'], 'venta-kennedy': ['Stock'], fotos: ['Stock'], campana: ['Stock', 'Cobranza'],
@@ -17055,6 +17168,49 @@ function bindContent(secId) {
     applyClFilters();
   }
 
+  // Para ofrecer — filtros de Trazabilidad + imprimir
+  if (secId === 'ofrecer') {
+    const rebuildOfr = t => {
+      OFR_T = t;
+      const ftMap = buildFtMap(CACHE['full_table.json'] || []);
+      const b = document.getElementById('ofrBody');
+      if (b) b.innerHTML = ofrRowsHtml(ofrFilas(t, ftMap, CACHE['pvc_ex.json']), t);
+      applyOfr();
+    };
+    function applyOfr() {
+      const etapa  = document.querySelector('#ofrEtapaSegs .seg.on')?.dataset.etapa   || 'all';
+      const estado = document.querySelector('#ofrEstadoSegs .seg.on')?.dataset.estado || 'all';
+      const q = (document.getElementById('ofrSearch')?.value || '').trim().toLowerCase();
+      let vis = 0;
+      document.querySelectorAll('#ofrBody tr.ofr-row').forEach(tr => {
+        const ets = (tr.dataset.etapas || '').split('|').filter(Boolean);
+        const etOk = etapa === 'all'
+          || (etapa === 'final' ? (ets.includes('Lavandería') || ets.includes('Terminación')) : ets.includes(etapa));
+        const esOk = estado === 'all' || tr.dataset.estado === estado;
+        const qOk  = !q || (tr.dataset.q || '').includes(q);
+        const show = etOk && esOk && qOk;
+        tr.style.display = show ? '' : 'none';
+        if (show) vis++;
+      });
+      const foot = document.getElementById('ofrFoot');
+      if (foot) foot.textContent = `${vis} artículos · T${OFR_T} · ordenados por lo que más sobra para ofrecer`;
+    }
+    document.querySelectorAll('#ofrTempSegs .seg').forEach(b => b.addEventListener('click', () => {
+      document.querySelectorAll('#ofrTempSegs .seg').forEach(x => x.classList.remove('on')); b.classList.add('on'); rebuildOfr(b.dataset.t);
+    }));
+    ['ofrEtapaSegs', 'ofrEstadoSegs'].forEach(grp => document.querySelectorAll(`#${grp} .seg`).forEach(b => b.addEventListener('click', () => {
+      document.querySelectorAll(`#${grp} .seg`).forEach(x => x.classList.remove('on')); b.classList.add('on'); applyOfr();
+    })));
+    let _ofrDeb = 0;
+    document.getElementById('ofrSearch')?.addEventListener('input', () => { clearTimeout(_ofrDeb); _ofrDeb = setTimeout(applyOfr, 180); });
+    document.getElementById('ofrPrint')?.addEventListener('click', () => printTable({
+      table: document.getElementById('ofrTable'),
+      title: 'Para ofrecer',
+      subtitle: (document.getElementById('ofrFoot')?.textContent || '') + ' · Queda p/ ofrecer = Bodega + Producción − Pedido (positivo = para ofrecer; negativo = falta cortar)'
+    }));
+    applyOfr();
+  }
+
   // Pedido vs Corte — temp switcher
   if (secId === 'pvc') {
     document.getElementById('pvcExcel')?.addEventListener('click', e => pvcExcelFotos(e.currentTarget));
@@ -18501,6 +18657,7 @@ const PG_PROPOSITO = {
   'bi-prod': 'Cómo fluye la producción y dónde se atasca.',
   'bi-er': 'La rentabilidad del negocio y dónde se va la plata.',
   'detalle-color': 'Lo pedido por modelo y color, contra lo cortado.',
+  ofrecer: 'Lo que tienes para ofrecer por artículo (bodega + producción − pedido), listo para imprimir.',
   top10: 'Los clientes que más piden y su avance de despacho.',
   pvc: 'Pedido contra corte: qué falta cubrir y qué cortar primero.',
   stock: 'El stock libre por artículo y talla en San Gerardo.',
