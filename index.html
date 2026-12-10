@@ -4,7 +4,7 @@
 <title>ADECOM</title>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="adecom-build" content="2026-12-04-3">
+<meta name="adecom-build" content="2026-12-10-1">
 <meta name="theme-color" content="#17324D">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -8239,6 +8239,7 @@ async function secPVC() {
     <div class="tbl-head xl-head" style="gap:8px">
       <div class="xl-izq"><div class="card-ttl" style="margin:0">Pedido vs Corte — una fila por artículo</div></div>
       ${btnExcel('pvcExcel', 'Baja a Excel lo que estás viendo, con la foto de cada artículo (tarda unos segundos)')}
+      <button class="seg" id="pvcPrint" title="Imprime los artículos que estás viendo con los filtros aplicados. La columna Dif. en positivo es lo que puedes ofrecer; en negativo, lo que falta cortar" style="border:1px solid var(--bd2)">🖨 Imprimir</button>
     </div>
     <div class="tbl-scroll">
       <!-- Ordenable desde los encabezados (Manu, 02-11-2026: "no tengo los filtros en los encabezados para ver de mayor a
@@ -17057,6 +17058,11 @@ function bindContent(secId) {
   // Pedido vs Corte — temp switcher
   if (secId === 'pvc') {
     document.getElementById('pvcExcel')?.addEventListener('click', e => pvcExcelFotos(e.currentTarget));
+    document.getElementById('pvcPrint')?.addEventListener('click', () => printTable({
+      table: document.getElementById('pvcTable'),
+      title: 'Pedido vs Corte — qué ofrecer y qué cortar',
+      subtitle: (document.getElementById('pvcFoot')?.textContent || '') + ' · Dif. = Stock + En producción − Saldo (en positivo = para ofrecer; en negativo = falta cortar)'
+    }));
     function applyPvcFilter() {
       const estado = document.querySelector('#pvcEstadoSegs .seg.on')?.dataset.estado || 'all';
       const etapa  = document.querySelector('#pvcEtapaSegs .seg.on')?.dataset.etapa  || 'all';
