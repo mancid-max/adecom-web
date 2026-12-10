@@ -4,7 +4,7 @@
 <title>ADECOM</title>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="adecom-build" content="2026-12-10-2">
+<meta name="adecom-build" content="2026-12-10-3">
 <meta name="theme-color" content="#17324D">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -8289,7 +8289,7 @@ function ofrRowsHtml(filas, t) {
       : (f.prog ? progChip : '<span style="color:var(--tx3)">—</span>');
     const botaTiro = [f.bota, f.tiro].filter(Boolean).join(' · ');
     const q = [f.art, f.base, `${f.base}-${f.mod}`, f.bota, f.tiro, f.tela, ...etapasList, ...f.ocs.map(o => o.oc || '')].join(' ').toLowerCase();
-    return `<tr class="no-click ofr-row" data-estado="${estadoKey}" data-etapas="${etapasList.join('|')}" data-prog="${f.prog ? 1 : ''}" data-q="${q}">
+    return `<tr class="ofr-row" data-base="${f.base}" data-estado="${estadoKey}" data-etapas="${etapasList.join('|')}" data-prog="${f.prog ? 1 : ''}" data-q="${q}" style="cursor:pointer" title="Toca para ver la ficha completa del artículo (quién lo pidió, producción por OC, stock por talla)">
       <td class="td-code">${f.base}-${f.mod}${botaTiro ? `<div class="td-dim" style="font-size:11px;font-weight:400">${botaTiro}</div>` : ''}</td>
       <td><span class="badge ${tc.cls}">T${t}</span></td>
       <td class="r td-num">${f.stk ? fmt(f.stk) : '—'}</td>
@@ -17208,6 +17208,11 @@ function bindContent(secId) {
       title: 'Para ofrecer',
       subtitle: (document.getElementById('ofrFoot')?.textContent || '') + ' · Queda p/ ofrecer = Bodega + Producción − Pedido (positivo = para ofrecer; negativo = falta cortar)'
     }));
+    // Tocar una fila abre la ficha completa del artículo en una ventana (delegación: sigue viva al cambiar de temporada)
+    document.getElementById('ofrBody')?.addEventListener('click', e => {
+      const tr = e.target.closest('tr.ofr-row');
+      if (tr && tr.dataset.base && typeof erpFichaArt === 'function') erpFichaArt(tr.dataset.base);
+    });
     applyOfr();
   }
 
