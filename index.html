@@ -4,7 +4,7 @@
 <title>ADECOM</title>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="adecom-build" content="2026-12-10-3">
+<meta name="adecom-build" content="2026-12-11-1">
 <meta name="theme-color" content="#17324D">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -8318,7 +8318,7 @@ async function secOfrecer() {
   return `
   <div class="fbar">
     <div class="fbar-row">
-      <div class="fgrp" style="flex:1 1 220px;min-width:0"><span class="flbl">Buscar</span><input id="ofrSearch" class="finput fsearch" placeholder="Modelo, bota, OC…" style="width:100%"></div>
+      <div class="fgrp"><span class="flbl">Buscar</span><input id="ofrSearch" class="finput fsearch" placeholder="Modelo, bota, OC…" style="width:240px;max-width:100%"></div>
       <div class="fgrp"><span class="flbl">Temporada</span>
       <div class="segs" id="ofrTempSegs">${temps.map(t => `<button class="seg${t === defT ? ' on' : ''}" data-t="${t}">T${t}</button>`).join('')}</div></div>
     </div>
