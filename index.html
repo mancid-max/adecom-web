@@ -6615,7 +6615,7 @@ function raEsperar() {
 
 /* Formularios de mini-mayoristas de mohicano.cl/mayorista (29-10, Manu: "en Conversaciones también, son los formularios que
    caen de la página para ser mayorista, bueno mini-mayoristas"): quién los tomó, si le escribió a Sofía, si pidió */
-let CV_FORM = null, CV_FORM_VER = 'sin_tomar', CV_FORM_PRENDAS = 'all', CV_FORM_COMPRA = 'all';
+let CV_FORM = null, CV_FORM_VER = 'sin_tomar', CV_FORM_PRENDAS = 'all', CV_FORM_COMPRA = 'all', CV_FORM_TIENDA = 'all';
 /* 29-10 (Manu: "debería salir en esa parte izquierda"): sección propia en el menú de Atención */
 /* Campañas (30-10, Manu: "todas estas cosas deberían verse diferentes para ver cómo nos va en cada campaña"): arriba la
    comparación entre campañas; abajo, una pestaña con el reporte de cada una. Para sumar una campaña nueva, agregarla a
@@ -7140,17 +7140,23 @@ async function cvFormularios(forzar, intento = 0) {
      mientras no estén publicados, los formularios caen en "Sin dato" y nadie figura con compra. */
   const fPrendas = f => { const p = f.prendas; return p && p.min != null ? (p.min <= 12 ? '12' : p.min <= 50 ? '13' : '51') : 'nd'; };
   const fCompro = f => (f.compras_tienda || []).length ? 'tienda' : (f.pedidos || []).length ? 'mayorista' : '';
+  /* 14-12 (Manu: "un filtro tambien de los que tienen o no tienda"): quien tiene local a la calle suele
+     comprar mas y vuelve, asi que se puede priorizar a quien llamar. Sin dato = el formulario no lo trajo. */
+  const fTienda = f => { const t = String(f.tienda_fisica || '').trim(); return !t ? 'nd' : /^no\b|^no$/i.test(t) ? 'no' : 'si'; };
   const tomadas = fs.filter(f => f.tomado);
   const base = CV_FORM_VER === 'sin_tomar' ? sin : CV_FORM_VER === 'tomadas' ? tomadas : fs;
   const xs = base.filter(f => (CV_FORM_PRENDAS === 'all' || fPrendas(f) === CV_FORM_PRENDAS)
-    && (CV_FORM_COMPRA === 'all' || (CV_FORM_COMPRA === 'si' ? !!fCompro(f) : !fCompro(f))));
+    && (CV_FORM_COMPRA === 'all' || (CV_FORM_COMPRA === 'si' ? !!fCompro(f) : !fCompro(f)))
+    && (CV_FORM_TIENDA === 'all' || fTienda(f) === CV_FORM_TIENDA));
   const nP = k => base.filter(f => fPrendas(f) === k).length;
   const nC = si => base.filter(f => si ? !!fCompro(f) : !fCompro(f)).length;
+  const nT = k => base.filter(f => fTienda(f) === k).length;
   const tag = (t, c, b) => `<span class="cv-tag" style="color:var(${c});background:var(${b})">${t}</span>`;
   body.innerHTML = `<div class="segs" style="margin:2px 0 8px"><button class="seg${CV_FORM_VER === 'sin_tomar' ? ' on' : ''}" data-cvfver="sin_tomar">Sin tomar (${fmt(sin.length)})</button><button class="seg${CV_FORM_VER === 'tomadas' ? ' on' : ''}" data-cvfver="tomadas">Tomadas (${fmt(tomadas.length)})</button><button class="seg${CV_FORM_VER === 'todos' ? ' on' : ''}" data-cvfver="todos">Todas (${fmt(fs.length)})</button><button class="seg${CV_FORM_VER === 'metricas' ? ' on' : ''}" data-cvfver="metricas">Resumen</button></div>
     ${CV_FORM_VER !== 'metricas' ? `<div style="display:flex;gap:6px 18px;flex-wrap:wrap;margin:0 0 8px;align-items:center">
       <span class="td-dim" style="font-size:11px">Prendas</span><div class="segs">${[['all', 'Todas', base.length], ['12', 'El mínimo (12)', nP('12')], ['13', '13 a 50', nP('13')], ['51', '51 o más', nP('51')], ['nd', 'Sin dato', nP('nd')]].map(([k, l, n2]) => `<button class="seg${CV_FORM_PRENDAS === k ? ' on' : ''}" data-cvfp="${k}">${l} (${fmt(n2)})</button>`).join('')}</div>
       <span class="td-dim" style="font-size:11px">Compra</span><div class="segs">${[['all', 'Todas', base.length], ['si', '🛍 Compraron', nC(true)], ['no', 'Sin compra', nC(false)]].map(([k, l, n2]) => `<button class="seg${CV_FORM_COMPRA === k ? ' on' : ''}" data-cvfc="${k}">${l} (${fmt(n2)})</button>`).join('')}</div>
+      <span class="td-dim" style="font-size:11px">Tienda</span><div class="segs">${[['all', 'Todas', base.length], ['si', '🏬 Con tienda', nT('si')], ['no', 'Sin tienda', nT('no')], ['nd', 'Sin dato', nT('nd')]].map(([k, l, n2]) => `<button class="seg${CV_FORM_TIENDA === k ? ' on' : ''}" data-cvft="${k}">${l} (${fmt(n2)})</button>`).join('')}</div>
     </div>` : ''}
     ${CV_FORM_VER === 'metricas' ? cvfMetricas(fs) : xs.length ? `<div style="overflow-x:auto"><table class="cv-ft"><thead><tr><th>Fecha</th><th>Quién</th><th>Dónde · cuánto</th><th>Estado</th></tr></thead><tbody>${xs.map(f => {
       const wa = String(f.whatsapp || '').replace(/\D/g, '');
@@ -7160,12 +7166,13 @@ async function cvFormularios(forzar, intento = 0) {
         <td class="td-dim">${fF(f.fecha)}</td>
         <td><b>${cvEsc(f.nombre || '—')}</b>${f.negocio ? `<div class="td-dim">${cvEsc(f.negocio)}</div>` : ''}${f.mensaje ? `<div class="td-dim">«${cvEsc(String(f.mensaje).slice(0, 120))}»</div>` : ''}</td>
         <td class="td-dim">${cvEsc([f.ciudad, f.region].filter(Boolean).join(', ') || '—')}${f.cantidad ? `<div>${cvEsc(f.cantidad)}</div>` : ''}${f.tienda_fisica ? `<div>Tienda física: ${cvEsc(f.tienda_fisica)}</div>` : ''}</td>
-        <td>${f.tomado ? tag('Tomado por ' + cvEsc(String(f.tomado.por || '').split('@')[0]), '--ac', '--ac10') : tag('Sin tomar', '--er', '--er10')}${f.aprobada ? tag('Aprobada', '--ok', '--ok10') : ''}${lead ? tag('Le escribió a ' + cvEsc(f.lead.agente || 'Sofía'), '--ok', '--ok10') : ''}${(f.pedidos || []).length ? tag('Hizo pedido', '--ok', '--ok10') : ''}${(cps => { if (!cps.length) return ''; const u2 = cps.toSorted((a, c) => String(c.fecha || '').localeCompare(String(a.fecha || '')))[0]; return tag(`🛍 Compró${u2.total ? ' $' + fmt(Math.round(u2.total)) : ''}${u2.fecha ? ' · ' + String(u2.fecha).slice(8, 10) + '-' + String(u2.fecha).slice(5, 7) : ''}${cps.length > 1 ? ' ×' + cps.length : ''}`, '--ok', '--ok10'); })(f.compras_tienda || [])}${!wa ? tag('Sin WhatsApp en el formulario', '--tx3', '--sf2') : ''}<div style="margin-top:5px">${!f.tomado ? `<button class="cv-fbtn pri" data-cvftomar="${f.ps_id}">🙋 Lo tomo yo</button>` : ''}${lead ? `<button class="cv-fbtn" data-cvfconv="${cvEsc(lead)}">Ver conversación</button>` : ''}${wa ? `<a class="cv-fbtn" href="https://wa.me/${wa}?text=${saludo}" target="_blank" rel="noopener">WhatsApp</a>` : ''}${f.email ? `<a class="cv-fbtn" href="mailto:${cvEsc(f.email)}?subject=${encodeURIComponent('Tu solicitud mayorista en Mohicano Jeans')}">Correo</a>` : ''}</div></td>
+        <td>${f.tomado ? tag('Tomado por ' + cvEsc(String(f.tomado.por || '').split('@')[0]), '--ac', '--ac10') : tag('Sin tomar', '--er', '--er10')}${f.aprobada ? tag('Aprobada', '--ok', '--ok10') : ''}${lead ? tag('Le escribió a ' + cvEsc(f.lead.agente || 'Sofía'), '--ok', '--ok10') : ''}${(f.pedidos || []).length ? tag('Hizo pedido', '--ok', '--ok10') : ''}${(cps => { if (!cps.length) return ''; const u2 = cps.toSorted((a, c) => String(c.fecha || '').localeCompare(String(a.fecha || '')))[0]; return tag(`🛍 Compró${u2.total ? ' $' + fmt(Math.round(u2.total)) : ''}${u2.fecha ? ' · ' + String(u2.fecha).slice(8, 10) + '-' + String(u2.fecha).slice(5, 7) : ''}${cps.length > 1 ? ' ×' + cps.length : ''}`, '--ok', '--ok10'); })(f.compras_tienda || [])}${!wa ? tag('Sin WhatsApp en el formulario', '--tx3', '--sf2') : ''}<div style="margin-top:5px">${!f.tomado ? `<button class="cv-fbtn pri" data-cvftomar="${f.ps_id}">🙋 Lo tomo yo</button>` : ''}${lead ? `<button class="cv-fbtn" data-cvfconv="${cvEsc(lead)}">Ver conversación</button>` : ''}${wa ? `<a class="cv-fbtn" href="https://wa.me/${wa}?text=${saludo}" target="_blank" rel="noopener" data-cvfwa="${f.ps_id}">WhatsApp</a>` : ''}${f.email ? `<a class="cv-fbtn" href="mailto:${cvEsc(f.email)}?subject=${encodeURIComponent('Tu solicitud mayorista en Mohicano Jeans')}">Correo</a>` : ''}</div></td>
       </tr>`; }).join('')}</tbody></table></div>` : '<div class="td-dim">Ningún formulario calza con esos filtros.</div>'}
     <div class="td-dim" style="font-size:11px;margin-top:8px">Fuente: las cuentas que crea el formulario de mohicano.cl/mayorista (PrestaShop). El WhatsApp y las otras respuestas llegan cuando el módulo nuevo las deje disponibles; "Le escribió" = tiene conversación con Sofía o Valentina por su celular o correo.</div>`;
   body.querySelectorAll('[data-cvfver]').forEach(b => b.addEventListener('click', () => { CV_FORM_VER = b.dataset.cvfver; cvFormularios(); }));
   body.querySelectorAll('[data-cvfp]').forEach(b => b.addEventListener('click', () => { CV_FORM_PRENDAS = b.dataset.cvfp; cvFormularios(); }));
   body.querySelectorAll('[data-cvfc]').forEach(b => b.addEventListener('click', () => { CV_FORM_COMPRA = b.dataset.cvfc; cvFormularios(); }));
+  body.querySelectorAll('[data-cvft]').forEach(b => b.addEventListener('click', () => { CV_FORM_TIENDA = b.dataset.cvft; cvFormularios(); }));
   /* 30-10 (Manu: "que salga una ventana emergente, no abajo de cada formulario") */
   body.querySelectorAll('[data-cvfdet]').forEach(r => r.addEventListener('click', (e) => {
     if (e.target.closest('button,a')) return;
@@ -7186,13 +7193,86 @@ async function cvFormularios(forzar, intento = 0) {
     document.body.appendChild(m);
   }));
   body.querySelectorAll('[data-cvfconv]').forEach(b => b.addEventListener('click', () => { CV_SEL = b.dataset.cvfconv; go('conversaciones', 'Conversaciones'); }));
-  body.querySelectorAll('[data-cvftomar]').forEach(b => b.addEventListener('click', async () => {
-    b.disabled = true; b.textContent = 'Guardando…';
-    const r = await cvFetch('', { accion: 'tomar_formulario', ps_id: b.dataset.cvftomar });
-    if (!r.ok) { b.disabled = false; b.textContent = '🙋 Lo tomo yo'; alert(r.mensaje || 'No se pudo.'); return; }
-    cvFormularios(true);
+  body.querySelectorAll('[data-cvftomar]').forEach(b => b.addEventListener('click', () => cvTomarFormulario(b.dataset.cvftomar, b)));
+  /* 14-12 (Manu: "cuando lo tome una persona, antes de mandarlo al WhatsApp deberia salir un ¿quien lo esta tomando?"):
+     el botón de WhatsApp de un formulario SIN tomar primero pregunta el nombre; tomado, abre WhatsApp directo. */
+  body.querySelectorAll('[data-cvfwa]').forEach(a => a.addEventListener('click', (ev) => {
+    const fila = (CV_FORM && CV_FORM.formularios || []).find(x => String(x.ps_id) === String(a.dataset.cvfwa));
+    if (fila && fila.tomado) return;            // ya tiene dueño: que abra WhatsApp sin molestar
+    ev.preventDefault();
+    cvTomarFormulario(a.dataset.cvfwa, null, a.getAttribute('href'));
   }));
   } catch (e) { n.textContent = 'falló al armar la lista: ' + (e && e.message || e); CV_FORM = null; }
+}
+
+
+/* ¿Quién lo está tomando? (14-12, Manu: "que ingrese su nombre, y cuando ingrese su nombre que le diga
+   Tomado por 'nombre', ¿quieres abrir WhatsApp para hablarle al cliente?"). Al dashboard entran todos con
+   la misma cuenta, así que el nombre lo escribe la persona; se recuerda para la próxima vez.
+   psId: el formulario · boton: el "Lo tomo yo" que se apretó (puede ir null) · wa: el link de WhatsApp si lo hubo. */
+function cvTomarFormulario(psId, boton, wa) {
+  const previo = (() => { try { return localStorage.getItem('cvQuienToma') || ''; } catch (_) { return ''; } })();
+  const m = document.createElement('div');
+  m.style.cssText = 'position:fixed;inset:0;background:rgba(16,24,40,.45);z-index:10000;display:flex;align-items:center;justify-content:center;padding:16px';
+  m.innerHTML = `<div style="background:var(--sf);color:var(--tx1);border-radius:14px;max-width:380px;width:100%;box-shadow:0 20px 50px rgba(0,0,0,.3);padding:20px" data-caja>
+    <div data-paso1>
+      <b style="font-size:16px">¿Quién lo está tomando?</b>
+      <div class="td-dim" style="font-size:12.5px;margin:6px 0 12px">Tu nombre, para que el resto sepa quién lo atiende.</div>
+      <input data-nombre type="text" maxlength="40" placeholder="Tu nombre" value="${cvEsc(previo)}"
+        style="width:100%;box-sizing:border-box;padding:10px 12px;border:1px solid var(--bd);border-radius:9px;background:var(--sf2);color:var(--tx1);font-size:14px">
+      <div data-error class="td-dim" style="font-size:12px;color:var(--er);margin-top:6px;display:none"></div>
+      <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:14px">
+        <button class="cv-fbtn" data-cancelar>Cancelar</button>
+        <button class="cv-fbtn pri" data-ok>Tomar</button>
+      </div>
+    </div>
+    <div data-paso2 style="display:none">
+      <b style="font-size:16px">✅ Tomado por <span data-quien></span></b>
+      <div class="td-dim" style="font-size:12.5px;margin:6px 0 14px">${wa ? '¿Quieres abrir WhatsApp para hablarle al cliente?' : 'Queda a tu nombre en la lista.'}</div>
+      <div style="display:flex;gap:8px;justify-content:flex-end">
+        <button class="cv-fbtn" data-cerrar2>${wa ? 'Ahora no' : 'Listo'}</button>
+        ${wa ? '<button class="cv-fbtn pri" data-wa>Abrir WhatsApp</button>' : ''}
+      </div>
+    </div></div>`;
+
+  const cerrar = () => { m.remove(); document.removeEventListener('keydown', tecla); };
+  const tecla = (ev) => {
+    if (ev.key === 'Escape') cerrar();
+    if (ev.key === 'Enter' && m.querySelector('[data-paso1]').style.display !== 'none') { ev.preventDefault(); confirmar(); }
+  };
+  const input = () => m.querySelector('[data-nombre]');
+
+  async function confirmar() {
+    const nombre = input().value.replace(/\s+/g, ' ').trim();
+    const err = m.querySelector('[data-error]');
+    if (nombre.length < 2) { err.textContent = 'Escribe tu nombre.'; err.style.display = 'block'; input().focus(); return; }
+    const btn = m.querySelector('[data-ok]');
+    btn.disabled = true; btn.textContent = 'Guardando…'; err.style.display = 'none';
+    const r = await cvFetch('', { accion: 'tomar_formulario', ps_id: psId, por: nombre });
+    if (!r.ok) {
+      btn.disabled = false; btn.textContent = 'Tomar';
+      err.textContent = r.mensaje || 'No se pudo guardar.'; err.style.display = 'block';
+      return;
+    }
+    try { localStorage.setItem('cvQuienToma', nombre); } catch (_) {}
+    if (boton) { boton.disabled = true; boton.textContent = 'Tomado'; }
+    /* la fila se pinta al tiro con lo que devolvió el servidor; la lista completa es lenta (04-12) */
+    const fila = (CV_FORM && CV_FORM.formularios || []).find(x => String(x.ps_id) === String(psId));
+    if (fila) fila.tomado = r.tomado || { por: nombre, nota: '', fecha: new Date().toISOString() };
+    m.querySelector('[data-quien]').textContent = r.por || nombre;
+    m.querySelector('[data-paso1]').style.display = 'none';
+    m.querySelector('[data-paso2]').style.display = '';
+    cvFormularios();
+  }
+
+  m.addEventListener('click', (ev) => {
+    if (ev.target === m || ev.target.closest('[data-cancelar],[data-cerrar2]')) return cerrar();
+    if (ev.target.closest('[data-ok]')) return confirmar();
+    if (ev.target.closest('[data-wa]')) { window.open(wa, '_blank', 'noopener'); cerrar(); }
+  });
+  document.addEventListener('keydown', tecla);
+  document.body.appendChild(m);
+  setTimeout(() => { input().focus(); input().select(); }, 30);
 }
 
 /* Reporte de la campaña de despacho inmediato, abajo de la bandeja (28-10, Manu: "a cuántos les llegó el mensaje y el correo,
