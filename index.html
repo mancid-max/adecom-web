@@ -19086,12 +19086,15 @@ async function erpFichaArt(base) {
            Solo cuando ni el stock cubre lo pendiente hay que cortar la diferencia. El "falta cortar por talla"
            (más fino) queda abajo, porque el stock puede estar en otras tallas. */
         const ped = f0.total || 0, saldo = f0.saldo || 0, stk = f0.stock || 0;
+        const enProd = pend || 0, progNC = prog || 0;   // 18-12 (Manu: "por qué dice falta cortar si ya está en Limpiado"): lo cortado que viene en producción y lo programado sin cortar también cubren el saldo, igual que en Pedido vs Corte
         if (ped <= 0) return '';
         let txt, col;
         if (saldo <= 0) { txt = '✓ Listo · todo despachado, no queda pendiente de este modelo'; col = 'ok'; }
         else if (stk >= saldo) { txt = `✓ No hay que cortar · el stock (${fmt(stk)}) alcanza para despachar los ${fmt(saldo)} que faltan. Solo despachar.`; col = 'ok'; }
-        else { txt = `✂ Falta cortar ${fmt(saldo - stk)} · el stock (${fmt(stk)}) no cubre los ${fmt(saldo)} pendientes de despachar`; col = 'wa'; }
-        const nota = (stk >= saldo && porCortar > 0) ? ` <span style="color:var(--tx3);font-weight:400">· ojo: por talla faltan ${fmt(porCortar)} en algunas tallas</span>` : '';
+        else if (stk + enProd >= saldo) { txt = `✓ No hay que cortar · entre el stock (${fmt(stk)}) y lo que ya viene en producción (${fmt(enProd)}) se cubren los ${fmt(saldo)} pendientes. Solo falta que llegue a bodega y despachar.`; col = 'ok'; }
+        else if (stk + enProd + progNC >= saldo) { txt = `✂ No hay que emitir corte · entre stock (${fmt(stk)}), producción (${fmt(enProd)}) y lo programado sin cortar (${fmt(progNC)}) se cubren los ${fmt(saldo)} pendientes. Hay que apurar el corte.`; col = 'wa'; }
+        else { txt = `✂ Falta cortar ${fmt(saldo - stk - enProd - progNC)} · ni el stock (${fmt(stk)}), ni la producción (${fmt(enProd)}), ni lo programado (${fmt(progNC)}) cubren los ${fmt(saldo)} pendientes de despachar`; col = 'wa'; }
+        const nota = (col === 'ok' && porCortar > 0) ? ` <span style="color:var(--tx3);font-weight:400">· ojo: por talla faltan ${fmt(porCortar)} en algunas tallas</span>` : '';
         return `<div style="margin-top:10px;padding:8px 11px;border-radius:8px;background:var(--${col}10);border-left:3px solid var(--${col});font-size:12.5px;color:var(--${col});font-weight:600">${txt}${nota}</div>`;
       })()}
       ${extra ? `<div style="font-size:12px;color:var(--tx2);margin-top:10px">${extra}</div>` : ''}
