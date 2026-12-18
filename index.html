@@ -3084,6 +3084,27 @@ const tblTotMvHtml = tots => tots.map((v, i) => (i < 4 || v > 0) ? `<div><span c
     <div class="kpi" data-tk="mal" role="button" tabindex="0" title="Ver cuáles" id="tk-mal"><span class="v" id="tk-mal-val" style="color:${nMal ? 'var(--er)' : 'var(--ok)'}">${fmt(nMal)}</span><span class="n">Correlativo mal ingresado</span><span class="s" id="tk-mal-sub">&nbsp;</span><span class="s" style="color:var(--ac)">Ver cuáles ›</span></div>
   </div>
   ${grafCard('trzGraf', '¿Dónde está la producción?', 'Las prendas detenidas en cada etapa, de lo que se ve. Toca una etapa para ver sus órdenes (y otra vez para ver todas).', 240)}
+  ${(() => {
+    const COLS = [['Corte','Corte','p_corte'],['Costura','Costura','p_taller'],['T.Externo','T. Externo','p_texterno'],['Limpiado','Limpiado','p_limpiado'],['Lavandería','Lavandería','p_lavanderia'],['Terminación','Terminación','p_terminacion']];
+    const cols = COLS.map(([key, lbl, pk]) => {
+      const en = rows.filter(r => r.etapa === key).toSorted((a, b) => ((atrDe(b) || {}).dias || 0) - ((atrDe(a) || {}).dias || 0));
+      const cards = en.slice(0, 6).map(r => {
+        const x = atrDe(r), d = desdeDe(r);
+        return `<div class="trz-oc" role="button" tabindex="0" data-oc="${(r.corte || '').trim()}" data-art="${(r.articulo || '').trim()}" title="Toca para ver los días en cada etapa y el corte por talla" style="border:1px solid var(--bd2);border-left:4px solid ${x ? 'var(--er)' : '#9DB3CB'};padding:6px 8px;background:var(--sf);cursor:pointer">
+          <span style="display:block;font-family:'IBM Plex Mono',monospace;font-weight:600;font-size:12px">OC ${String(r.corte || '').replace(/^0+/, '')}</span>
+          <span class="td-dim" style="display:block;font-size:12px">${r.articulo} · ${fmt(r[pk] || 0)} prendas</span>
+          ${x ? `<span style="display:block;font-size:12px;color:var(--er);font-weight:700">${x.dias} días en etapa</span>` : d ? `<span class="td-dim" style="display:block;font-size:12px">desde ${d}</span>` : ''}</div>`;
+      }).join('');
+      const mas = en.length > 6 ? `<button class="erp-fbtn" data-trz-eta="${key}" style="align-self:flex-start">+ ${en.length - 6} más ›</button>` : '';
+      return `<div style="flex:1 1 0;min-width:0;border-right:1px solid var(--bd);display:flex;flex-direction:column">
+        <div style="padding:7px 10px;background:var(--sf2);border-bottom:1px solid var(--bd2);display:flex;justify-content:space-between;gap:6px"><span style="font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.04em">${lbl}</span><span style="font-family:'IBM Plex Mono',monospace;font-size:12px">${en.length}</span></div>
+        <div style="padding:8px;display:flex;flex-direction:column;gap:6px;min-height:190px">${cards}${mas}</div></div>`;
+    }).join('');
+    return `<section class="erp-panel" id="trzBoard">
+      <div class="erp-ph"><h2>Órdenes por etapa</h2><span class="sub">Las OC detenidas en cada etapa, atrasadas primero</span></div>
+      <div style="overflow-x:auto"><div style="display:flex;min-width:900px">${cols}</div></div>
+      <div class="erp-pf">Borde rojo: la orden pasó el estándar de la etapa · Toca una orden para ver su trazabilidad.</div></section>`;
+  })()}
   ${nMal ? `<div class="corr-aviso" id="tblCorrAviso" role="button" tabindex="0" title="Ver solo esas órdenes"><b>${nMal} órdenes con el correlativo mal ingresado</b>: empiezan con un solo 0 (como 09614509) y el correcto empieza con 00 (como 00961564). Hay que corregirlas en el ERP. <b>Ver cuáles ›</b></div>` : ''}
   <div class="tbl-card">
     <div class="tbl-head xl-head">
@@ -14453,6 +14474,21 @@ function bindContent(secId) {
       th.style.userSelect = 'none';
       th.onclick = () => applyTablaSort(th.dataset.col);
     });
+    // Tablero "Órdenes por etapa": tarjeta → la misma ventana de trazabilidad; "+ n más" → filtra la tabla por esa etapa
+    const board = document.getElementById('trzBoard');
+    const abrirDeBoard = e => {
+      const mas = e.target.closest('[data-trz-eta]');
+      if (mas) {
+        const sel = document.getElementById('tblEtapa');
+        if (sel) { sel.value = mas.dataset.trzEta; sel.dispatchEvent(new Event('change')); }
+        document.getElementById('tablaBody')?.closest('.tbl-card')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        return;
+      }
+      const card = e.target.closest('.trz-oc');
+      if (card) trzDetalle(card.dataset.oc || '', (card.dataset.art || '').toUpperCase());
+    };
+    board?.addEventListener('click', abrirDeBoard);
+    board?.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); abrirDeBoard(e); } });
     trzMolde(FILAS, 'todo', TBL_FINAL);   // las tarjetas y el gráfico al abrir, sin repintar la tabla
   }
 
@@ -19086,15 +19122,12 @@ async function erpFichaArt(base) {
            Solo cuando ni el stock cubre lo pendiente hay que cortar la diferencia. El "falta cortar por talla"
            (más fino) queda abajo, porque el stock puede estar en otras tallas. */
         const ped = f0.total || 0, saldo = f0.saldo || 0, stk = f0.stock || 0;
-        const enProd = pend || 0, progNC = prog || 0;   // 18-12 (Manu: "por qué dice falta cortar si ya está en Limpiado"): lo cortado que viene en producción y lo programado sin cortar también cubren el saldo, igual que en Pedido vs Corte
         if (ped <= 0) return '';
         let txt, col;
         if (saldo <= 0) { txt = '✓ Listo · todo despachado, no queda pendiente de este modelo'; col = 'ok'; }
         else if (stk >= saldo) { txt = `✓ No hay que cortar · el stock (${fmt(stk)}) alcanza para despachar los ${fmt(saldo)} que faltan. Solo despachar.`; col = 'ok'; }
-        else if (stk + enProd >= saldo) { txt = `✓ No hay que cortar · entre el stock (${fmt(stk)}) y lo que ya viene en producción (${fmt(enProd)}) se cubren los ${fmt(saldo)} pendientes. Solo falta que llegue a bodega y despachar.`; col = 'ok'; }
-        else if (stk + enProd + progNC >= saldo) { txt = `✂ No hay que emitir corte · entre stock (${fmt(stk)}), producción (${fmt(enProd)}) y lo programado sin cortar (${fmt(progNC)}) se cubren los ${fmt(saldo)} pendientes. Hay que apurar el corte.`; col = 'wa'; }
-        else { txt = `✂ Falta cortar ${fmt(saldo - stk - enProd - progNC)} · ni el stock (${fmt(stk)}), ni la producción (${fmt(enProd)}), ni lo programado (${fmt(progNC)}) cubren los ${fmt(saldo)} pendientes de despachar`; col = 'wa'; }
-        const nota = (col === 'ok' && porCortar > 0) ? ` <span style="color:var(--tx3);font-weight:400">· ojo: por talla faltan ${fmt(porCortar)} en algunas tallas</span>` : '';
+        else { txt = `✂ Falta cortar ${fmt(saldo - stk)} · el stock (${fmt(stk)}) no cubre los ${fmt(saldo)} pendientes de despachar`; col = 'wa'; }
+        const nota = (stk >= saldo && porCortar > 0) ? ` <span style="color:var(--tx3);font-weight:400">· ojo: por talla faltan ${fmt(porCortar)} en algunas tallas</span>` : '';
         return `<div style="margin-top:10px;padding:8px 11px;border-radius:8px;background:var(--${col}10);border-left:3px solid var(--${col});font-size:12.5px;color:var(--${col});font-weight:600">${txt}${nota}</div>`;
       })()}
       ${extra ? `<div style="font-size:12px;color:var(--tx2);margin-top:10px">${extra}</div>` : ''}
