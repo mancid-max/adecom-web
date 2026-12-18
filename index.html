@@ -3040,6 +3040,7 @@ const tblTotMvHtml = tots => tots.map((v, i) => (i < 4 || v > 0) ? `<div><span c
       <select id="tblEtapa" class="finput">
         <option value="todo">Todas las etapas</option>
         <option value="final" title="Lavandería y Terminación: la recta final, sin lo que ya llegó a bodega">De lavandería en adelante</option>
+        <option value="termbod" title="Terminación y lo que ya llegó a bodega: lo que está listo o casi listo">De terminación a bodega</option>
         <option value="Bodega">Bodega</option>
         <option value="Lavandería">Lavandería</option>
         <option value="Terminación">Terminación</option>
@@ -13335,6 +13336,9 @@ function erGrafico(col) {
 /* Trazabilidad: las tarjetas y ¿dónde está la producción?, con lo que entra por temporada, tipo y búsqueda (no por Etapa
    ni Revisar, que son lo que filtran las tarjetas). nums sigue el orden de NUM: las etapas van de 4 a 9. */
 const TRZ_ETAPAS = [['Corte', 4], ['Costura', 5], ['T.Externo', 6], ['Limpiado', 7], ['Lavandería', 8], ['Terminación', 9]];
+/* Atajos de etapa combinados del filtro de Trazabilidad (Manu, 18-12-2026: "necesito uno de terminación y bodega
+   como el de lavandería en adelante"). 'final' = la recta final sin bodega; 'termbod' = lo que ya está listo o casi. */
+const TBL_COMBO_ETAPA = { final: new Set(['Lavandería', 'Terminación']), termbod: new Set(['Terminación', 'Bodega']) };
 function trzMolde(alc, etapa, final, vis = alc) {
   const poner = (id, v) => { const e = document.getElementById(id); if (e) e.textContent = v; };
   /* Las tarjetas cuentan lo que muestra la tabla con TODOS los filtros (vis), Etapa y Revisar incluidos (Manu,
@@ -13360,7 +13364,7 @@ function trzMolde(alc, etapa, final, vis = alc) {
   const tot = TRZ_ETAPAS.map(([, i]) => alc.reduce((a, f) => a + f.nums[i], 0));
   card.style.display = tot.some(Boolean) ? '' : 'none';
   if (!tot.some(Boolean)) return;
-  const ac = color('--ac'), elegida = n => etapa === 'todo' || etapa === n || (etapa === 'final' && final.has(n));
+  const ac = color('--ac'), elegida = n => etapa === 'todo' || etapa === n || (TBL_COMBO_ETAPA[etapa] && TBL_COMBO_ETAPA[etapa].has(n));
   barras('trzGraf', TRZ_ETAPAS.map(e => e[0]), [{ label: 'Prendas detenidas', data: tot, backgroundColor: TRZ_ETAPAS.map(([n]) => (elegida(n) ? ac : rgba(ac, 0.3))) }],
     i => {
       const sel = document.getElementById('tblEtapa');
@@ -14327,7 +14331,7 @@ function bindContent(secId) {
 
     /* La recta final: lo que ya paso el lavado y esta por salir. No entra Bodega,
        porque eso ya llego y lo que se quiere ver es lo que viene en camino. */
-    const TBL_FINAL = new Set(['Lavandería', 'Terminación']);
+    const TBL_FINAL = TBL_COMBO_ETAPA.final;
 
     function applyTablaFilters() {
       const etapa = document.getElementById('tblEtapa')?.value || 'todo';
@@ -14346,7 +14350,7 @@ function bindContent(secId) {
           || (tipo !== 'todo' && tipo !== 'muestras' && f.tipo === tipo);
         const show =
           tipoOk &&
-          (etapa === 'todo' || (etapa === 'final' ? TBL_FINAL.has(f.etapa) : f.etapa === etapa)) &&
+          (etapa === 'todo' || (TBL_COMBO_ETAPA[etapa] ? TBL_COMBO_ETAPA[etapa].has(f.etapa) : f.etapa === etapa)) &&
           (temp  === 'todo' || f.temp  === temp) &&
           (!art || (artNum ? (artMatch(f.art8, art) || f.art.startsWith(art)) : f.art.includes(art))) &&
           (!oc  || f.oc.includes(oc)) &&
