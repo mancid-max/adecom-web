@@ -1263,10 +1263,6 @@ body.menu-oculto .fbar.fija{left:24px}
       <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><rect x="8" y="2" width="8" height="4" rx="1"/><line x1="9" y1="12" x2="15" y2="12"/><line x1="9" y1="16" x2="13" y2="16"/></svg>
       Qué le debemos
     </button>
-    <button class="nav-item" data-sec="armar-cajas" data-ttl="Para armar cajas" data-admin-only>
-      <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 8V5a2 2 0 0 0-1-1.7l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 5v3"/><path d="M3 8l9 5 9-5"/><path d="M3 8v8a2 2 0 0 0 1 1.7l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16V8"/><line x1="12" y1="13" x2="12" y2="21"/></svg>
-      Para armar cajas
-    </button>
     <!-- 17-11: pasó a pestaña de Campaña; 23-11 (Manu: "no se logra llegar a esa sección") vuelve también al menú -->
     <button class="nav-item" data-sec="clientes" data-ttl="Clientes Inactivos" data-admin-only>
       <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
@@ -12764,81 +12760,6 @@ window.calceSetTipo = btn => { CAL_TIPO = btn.textContent.trim();
   const b = document.getElementById('calceBody'); if (b) b.innerHTML = calceCuerpo(); };
 window.calceVer = id => { const d = document.getElementById('calDet-' + id); if (d) d.style.display = d.style.display === 'none' ? 'block' : 'none'; };
 
-/* ── PARA ARMAR CAJAS ────────────────────────────────────────────────
-   Una fila por cliente, enfocada en armar/despachar sus cajas: lo que se le debe y, de eso, qué está
-   📦 en caja (armada), en bodega (hay stock libre para armársela YA), en terminación (viene saliendo) y lo
-   que falta (más atrás en producción o sin cortar). Reusa debDatos() y el detalle por cliente (debDetalle,
-   overlay vkOv), igual que "Qué le debemos", pero presentado para decidir qué caja armar primero. */
-async function secArmarCajas() {
-  const ICO = '<path d="M21 8V5a2 2 0 0 0-1-1.7l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 5v3"/><path d="M3 8l9 5 9-5"/>';
-  const [peds, ft, sb] = await Promise.all([load('pedidos.json'), load('full_table.json'), load('saldos_bodega.json')]);
-  await load('cajas.json');
-  if (!peds.length) return makePH(ICO, 'Para armar cajas', 'Sin datos disponibles');
-  STOCK_MAP = buildStockMap(sb);
-  DEB = debDatos(peds, ft, buildFtMap(ft), false);
-  // Por cliente: la deuda y cómo se va cubriendo, de lo más listo a lo que falta.
-  const rows = DEB.clientes.map((c, i) => {
-    let bodega = 0, termina = 0, otherProd = 0, cortarQ = 0;
-    for (const it of Object.values(c.items)) {
-      if (it.est === 'bodega') bodega += it.debe;
-      else if (it.est === 'produccion') ((DEB.etapas[it.art] || {})['Terminación'] > 0) ? (termina += it.debe) : (otherProd += it.debe);
-      else if (it.est === 'parcial' || it.est === 'cortar') cortarQ += it.debe;
-    }
-    const caja = c.enCaja, deuda = c.debe + caja, falta = otherProd + cortarQ;
-    return { c, i, deuda, caja, bodega, termina, falta };
-  }).filter(r => r.deuda > 0)
-    .sort((a, b) => b.bodega - a.bodega || b.caja - a.caja || b.deuda - a.deuda);
-  const nF = f => f === 'armar' ? rows.filter(r => r.bodega > 0).length
-    : f === 'caja' ? rows.filter(r => r.caja > 0).length
-    : f === 'termina' ? rows.filter(r => r.termina > 0).length : rows.length;
-  const segs = [['', 'Todos'], ['armar', 'Puedo armar ya'], ['caja', '📦 Caja lista'], ['termina', 'Espera terminación']]
-    .map(([k, t]) => `<button class="seg${k ? '' : ' on'}" data-f="${k}">${t} <span class="db-n">${nF(k)}</span></button>`).join('');
-  const dv = v => String(v ?? '').replace(/"/g, '&quot;');
-  return `
-  <div class="fbar"><div class="fbar-row">
-    <div class="fgrp"><span class="flbl">Buscar</span>
-      <input id="acSearch" class="finput fsearch" placeholder="Nombre del cliente…" autocomplete="off" style="width:300px;max-width:100%"></div>
-    <div class="fgrp"><span class="flbl">Ver</span><div class="segs" id="acSegs">${segs}</div></div>
-  </div></div>
-  <div class="pl"><div class="tbl-card">
-    <div class="tbl-head xl-head" style="gap:8px"><div class="xl-izq"><div class="card-ttl" style="margin:0">Para armar cajas — una fila por cliente</div>
-      <div class="card-sub" style="margin:2px 0 0">Lo que se le debe y de eso qué está listo: 📦 en caja (ya armada), en bodega (hay stock libre para armarle la caja ahora), en terminación (viene saliendo) y lo que falta. Ordenado por quién puede armar más ahora. Toca un cliente para verlo talla por talla. Desde la T${TEMP_ACTIVA}.</div></div>
-      ${btnExcel()}
-    </div>
-    <div class="tbl-scroll"><table data-ord-col="4" data-ord-dir="-1" data-ord-num="1">
-      <thead><tr>
-        <th data-ord="t">Cliente</th>
-        <th data-ord="t" class="pl-sec">Ciudad</th>
-        <th class="r" data-ord="n" title="Todo lo que falta despacharle, contando lo que ya está en cajas">Se le debe</th>
-        <th class="r" data-ord="n" title="Ya armado en cajas para él: solo falta despacharlo">📦 Caja lista</th>
-        <th class="r" data-ord="n" title="De lo que le debemos, lo que hay en bodega libre para armarle la caja ahora">En bodega</th>
-        <th class="r pl-sec" data-ord="n" title="De lo que le debemos, lo que viene saliendo en la etapa de Terminación">En terminación</th>
-        <th class="r" data-ord="n" title="Lo que todavía no está en caja, bodega ni terminación: viene más atrás en producción o falta cortar">Falta</th>
-        <th data-ord="t">Estado</th>
-      </tr></thead>
-      <tbody id="acBody">${rows.map(r => {
-        const c = r.c;
-        const flags = [r.bodega > 0 ? 'armar' : '', r.caja > 0 ? 'caja' : '', r.termina > 0 ? 'termina' : '', r.falta > 0 ? 'falta' : ''].filter(Boolean).join(' ');
-        const estado = r.bodega > 0 ? '<span class="erp-etq ok">Puede armar</span>'
-          : r.caja > 0 ? '<span class="erp-etq ok">Caja lista</span>'
-          : r.termina > 0 ? '<span class="erp-etq wa">Viene</span>'
-          : '<span class="erp-etq er">Falta</span>';
-        return `<tr data-deb="${r.i}" data-q="${rvSinTilde(c.nombre).replace(/"/g, '')}" data-f=" ${flags} " style="cursor:pointer" title="Toca para ver qué le debemos talla por talla">
-          <td class="pl-wrap" data-v="${dv(c.nombre)}"><span style="font-weight:600">${escT(c.nombre)}</span><span class="pl-sub">${c.pedidos.size} pedido${c.pedidos.size === 1 ? '' : 's'}</span>${c.bloq.size ? ' <span class="erp-etq er">BLOQUEADO</span>' : ''}${c.sinCupo ? ' <span class="erp-etq er">SIN CUPO</span>' : ''}</td>
-          <td class="pl-sec" data-v="${dv(c.ciudad || '')}" style="font-size:12px">${escT(c.ciudad) || '—'}</td>
-          <td class="r td-num" data-v="${r.deuda}" style="font-weight:700">${fmt(r.deuda)}</td>
-          <td class="r td-num" data-v="${r.caja}" style="color:${r.caja ? 'var(--ok)' : 'var(--tx3)'}">${r.caja ? fmt(r.caja) : '—'}</td>
-          <td class="r td-num" data-v="${r.bodega}" style="font-weight:700;color:${r.bodega ? 'var(--ok)' : 'var(--tx3)'}">${r.bodega ? fmt(r.bodega) : '—'}</td>
-          <td class="r td-num pl-sec" data-v="${r.termina}" style="color:${r.termina ? 'var(--wa)' : 'var(--tx3)'}">${r.termina ? fmt(r.termina) : '—'}</td>
-          <td class="r td-num" data-v="${r.falta}" style="color:${r.falta ? 'var(--er)' : 'var(--tx3)'}">${r.falta ? fmt(r.falta) : '—'}</td>
-          <td>${estado}</td></tr>`;
-      }).join('')}</tbody>
-    </table>
-    <div class="tbl-foot" id="acFoot">${rows.length} clientes · desde la T${TEMP_ACTIVA}</div>
-    <div id="acNada" style="display:none;padding:18px;color:var(--tx3)">Ningún cliente con esos filtros.</div>
-    </div></div>`;
-}
-
 const SECS = {
   'inicio':         () => secInicio(),
   'resumen':        () => secResumen(),
@@ -12873,7 +12794,6 @@ const SECS = {
   'rep-pedidos':    () => secRepPedidos(),
   'venta-despacho': () => secVentaDespacho(),
   'debemos':        () => secDebemos(),
-  'armar-cajas':    () => secArmarCajas(),
   'programado':     () => secProgramado(),
   'calce':          () => secCalce(),
   'deudas':         () => secDeudas(),
@@ -13827,7 +13747,7 @@ const guiaPrefijo = () => {
 };
 /* Lo urgente de la sección, dentro de la burbuja: las alertas que apuntan a esta sección y, aparte, las de su área */
 const GUIA_AREAS = { telas: ['Producción'], tabla: ['Producción'], programado: ['Producción'], cuadrados: ['Producción'], metas: ['Producción'], pvc: ['Producción'], ofrecer: ['Producción', 'Despacho'], 'bi-prod': ['Producción'],
-  'detalle-color': ['Producción', 'Despacho'], 'venta-despacho': ['Despacho', 'Bodega'], debemos: ['Despacho', 'Bodega'], 'armar-cajas': ['Despacho', 'Bodega'], cajas: ['Bodega', 'Despacho'], top10: ['Despacho'],
+  'detalle-color': ['Producción', 'Despacho'], 'venta-despacho': ['Despacho', 'Bodega'], debemos: ['Despacho', 'Bodega'], cajas: ['Bodega', 'Despacho'], top10: ['Despacho'],
   'rep-pedidos': ['Despacho'], 'reporte-venta': ['Despacho'], proyecciones: ['Despacho'], deudas: ['Cobranza'], clientes: ['Cobranza', 'Despacho'], 'bi-clientes': ['Cobranza'],
   stock: ['Stock', 'Bodega'], kennedy: ['Stock'], 'bi-kennedy': ['Stock'], 'venta-kennedy': ['Stock'], fotos: ['Stock'], campana: ['Stock', 'Cobranza'],
   er: ['Datos'], 'bi-er': ['Datos'], 'bi-panel': ['Producción', 'Despacho', 'Cobranza'], 'bi-alertas': ['Producción', 'Despacho', 'Cobranza', 'Bodega', 'Stock'] };
@@ -16091,57 +16011,6 @@ function bindContent(secId) {
       go('debemos', 'Qué le debemos');
     }));
     for (const [ov, x] of [['debKOv', 'debKOvClose'], ['vkOv', 'vkOvClose'], ['debOv', 'debOvClose']]) {
-      document.getElementById(x)?.addEventListener('click', () => document.getElementById(ov).classList.remove('open'));
-      document.getElementById(ov)?.addEventListener('click', e => { if (e.target === e.currentTarget) e.currentTarget.classList.remove('open'); });
-    }
-  }
-
-  // Para armar cajas: buscador por nombre + filtros; tocar un cliente abre su detalle (el mismo de Qué le debemos)
-  if (secId === 'armar-cajas') {
-    const inp = document.getElementById('acSearch');
-    const tabla = document.getElementById('acBody')?.closest('table');
-    if (tabla) planOrdenable(tabla);
-    const filas = [...document.querySelectorAll('#acBody tr[data-deb]')];
-    const abrirCli = c => {
-      if (!c) return;
-      document.getElementById('vkOvTtl').textContent = `${c.nombre} · qué le debemos`;
-      document.getElementById('vkOvBody').innerHTML = `<div class="pl">${debDetalle(c)}</div>`;
-      document.getElementById('vkOvBody').querySelectorAll('table').forEach(planOrdenable);
-      document.getElementById('vkOv').classList.add('open');
-      const segsP = [...document.querySelectorAll('#vkOvBody .db-segs .seg')];
-      segsP.forEach(b => b.addEventListener('click', () => {
-        segsP.forEach(x => x.classList.toggle('on', x === b));
-        document.querySelectorAll('#vkOvBody tr.db-fila').forEach(tr => { tr.style.display = !b.dataset.f || tr.dataset.f.includes(` ${b.dataset.f} `) ? '' : 'none'; });
-      }));
-      document.querySelectorAll('#vkOvBody tr[data-dart]').forEach(fila => fila.addEventListener('click', () => {
-        const art = fila.dataset.dart;
-        document.getElementById('debOvTtl').textContent = `${c.nombre} · ${art.slice(2, 6)}-${art.slice(6, 8)}`;
-        document.getElementById('debOvBody').innerHTML = `<div class="pl">${debArticulo(c, art)}</div>`;
-        document.getElementById('debOvBody').querySelectorAll('table').forEach(planOrdenable);
-        document.getElementById('debOv').classList.add('open');
-      }));
-    };
-    let filtro = '';
-    const filtrar = () => {
-      const q = rvSinTilde(inp.value.trim());
-      let n = 0;
-      filas.forEach(tr => {
-        const ok = (!q || tr.dataset.q.includes(q)) && (!filtro || tr.dataset.f.includes(` ${filtro} `));
-        tr.style.display = ok ? '' : 'none'; n += ok;
-      });
-      const nada = document.getElementById('acNada'); if (nada) nada.style.display = n ? 'none' : '';
-      const foot = document.getElementById('acFoot'); if (foot) foot.textContent = `${n} clientes · desde la T${TEMP_ACTIVA}`;
-      return n;
-    };
-    inp?.addEventListener('input', filtrar);
-    document.querySelectorAll('#acSegs .seg').forEach(b => b.addEventListener('click', () => {
-      filtro = b.dataset.f;
-      document.querySelectorAll('#acSegs .seg').forEach(x => x.classList.toggle('on', x === b));
-      filtrar();
-    }));
-    inp?.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.isComposing && e.keyCode !== 229 && filtrar() === 1) { const tr = filas.find(t => t.style.display !== 'none'); if (tr) abrirCli(DEB && DEB.clientes[+tr.dataset.deb]); } });
-    filas.forEach(tr => tr.addEventListener('click', () => abrirCli(DEB && DEB.clientes[+tr.dataset.deb])));
-    for (const [ov, x] of [['vkOv', 'vkOvClose'], ['debOv', 'debOvClose']]) {
       document.getElementById(x)?.addEventListener('click', () => document.getElementById(ov).classList.remove('open'));
       document.getElementById(ov)?.addEventListener('click', e => { if (e.target === e.currentTarget) e.currentTarget.classList.remove('open'); });
     }
@@ -19253,15 +19122,12 @@ async function erpFichaArt(base) {
            Solo cuando ni el stock cubre lo pendiente hay que cortar la diferencia. El "falta cortar por talla"
            (más fino) queda abajo, porque el stock puede estar en otras tallas. */
         const ped = f0.total || 0, saldo = f0.saldo || 0, stk = f0.stock || 0;
-        const enProd = pend || 0, progNC = prog || 0;   // 18-12 (Manu: "por qué dice falta cortar si ya está en Limpiado"): lo cortado que viene en producción y lo programado sin cortar también cubren el saldo, igual que en Pedido vs Corte
         if (ped <= 0) return '';
         let txt, col;
         if (saldo <= 0) { txt = '✓ Listo · todo despachado, no queda pendiente de este modelo'; col = 'ok'; }
         else if (stk >= saldo) { txt = `✓ No hay que cortar · el stock (${fmt(stk)}) alcanza para despachar los ${fmt(saldo)} que faltan. Solo despachar.`; col = 'ok'; }
-        else if (stk + enProd >= saldo) { txt = `✓ No hay que cortar · entre el stock (${fmt(stk)}) y lo que ya viene en producción (${fmt(enProd)}) se cubren los ${fmt(saldo)} pendientes. Solo falta que llegue a bodega y despachar.`; col = 'ok'; }
-        else if (stk + enProd + progNC >= saldo) { txt = `✂ No hay que emitir corte · entre stock (${fmt(stk)}), producción (${fmt(enProd)}) y lo programado sin cortar (${fmt(progNC)}) se cubren los ${fmt(saldo)} pendientes. Hay que apurar el corte.`; col = 'wa'; }
-        else { txt = `✂ Falta cortar ${fmt(saldo - stk - enProd - progNC)} · ni el stock (${fmt(stk)}), ni la producción (${fmt(enProd)}), ni lo programado (${fmt(progNC)}) cubren los ${fmt(saldo)} pendientes de despachar`; col = 'wa'; }
-        const nota = (col === 'ok' && porCortar > 0) ? ` <span style="color:var(--tx3);font-weight:400">· ojo: por talla faltan ${fmt(porCortar)} en algunas tallas</span>` : '';
+        else { txt = `✂ Falta cortar ${fmt(saldo - stk)} · el stock (${fmt(stk)}) no cubre los ${fmt(saldo)} pendientes de despachar`; col = 'wa'; }
+        const nota = (stk >= saldo && porCortar > 0) ? ` <span style="color:var(--tx3);font-weight:400">· ojo: por talla faltan ${fmt(porCortar)} en algunas tallas</span>` : '';
         return `<div style="margin-top:10px;padding:8px 11px;border-radius:8px;background:var(--${col}10);border-left:3px solid var(--${col});font-size:12.5px;color:var(--${col});font-weight:600">${txt}${nota}</div>`;
       })()}
       ${extra ? `<div style="font-size:12px;color:var(--tx2);margin-top:10px">${extra}</div>` : ''}
