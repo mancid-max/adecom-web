@@ -8347,6 +8347,7 @@ async function secPVC() {
    cálculo de Pedido vs Corte (pvcFilasDe) para que los números calcen: Bodega = stk, Producción = pro,
    Total = stk+pro, Pedido = saldo pendiente (sal), Queda = Total − Pedido (= diff: + para ofrecer, − falta cortar). */
 let OFR_T = null;
+let OFR_VISTA = 'ofrecer';   // 'ofrecer' (lo que sobra) | 'debemos' (la deuda y cuánto ya está listo)
 function ofrFilas(t, ftMap, exMap) {
   return pvcFilasDe(t, ftMap, exMap, false).sort((a, b) => {
     if (a.diff >= 0 && b.diff >= 0) return b.diff - a.diff;
@@ -8354,12 +8355,35 @@ function ofrFilas(t, ftMap, exMap) {
     return b.diff >= 0 ? 1 : -1;
   });
 }
-function ofrRowsHtml(filas, t) {
+function ofrTheadHtml(vista) {
+  if (vista === 'debemos') return `
+    <th>Artículo</th>
+    <th>Temp</th>
+    <th class="r" title="Todo lo que el cliente pidió y aún no se despacha, incluyendo lo que ya está armado en caja">Se debe</th>
+    <th class="r" title="Ya armado en caja para el cliente: solo falta despacharlo">En caja</th>
+    <th class="r" title="De lo que se debe, cuánto cubre el stock libre de bodega">En bodega</th>
+    <th class="r" title="De lo que se debe, cuánto viene saliendo: prendas en la etapa de Terminación">En terminación</th>
+    <th class="r" title="Lo que se debe y todavía no está en caja, bodega ni terminación: viene más atrás en producción o aún sin cortar">Falta</th>
+    <th title="En qué etapa viene la producción de ese artículo">Dónde está</th>`;
+  return `
+    <th>Artículo</th>
+    <th>Temp</th>
+    <th class="r" title="Stock libre en San Gerardo (sin las prendas ya en cajas)">Bodega</th>
+    <th class="r" title="Lo que viene en camino: cortado que aún no llega a bodega + lo que a esas órdenes les falta cortar">Producción</th>
+    <th class="r" title="Bodega + Producción: todo lo que tienes y lo que viene">Total</th>
+    <th class="r" title="Lo que los clientes ya pidieron y falta despachar (saldo pendiente)">Pedido</th>
+    <th class="r" data-xl-sem title="Total − Pedido: en positivo es lo que te queda para ofrecer; en negativo, lo que falta cortar">Queda p/ ofrecer</th>
+    <th title="En qué etapa viene la producción de ese artículo">Dónde está</th>`;
+}
+function ofrRowsHtml(filas, t, vista = 'ofrecer') {
   const tc = tcFor(t);
-  if (!filas.length) return `<tr class="no-click"><td colspan="8" style="text-align:center;padding:20px;color:var(--tx3)">Sin artículos en T${t}</td></tr>`;
   const chip = e => `<span style="display:inline-block;background:${etapaClr(e)}20;color:${etapaClr(e)};border-radius:10px;padding:1px 7px;font-size:10px;font-weight:700;margin-right:2px;white-space:nowrap">${e}</span>`;
   const progChip = `<span style="display:inline-block;background:var(--ac10);color:var(--ac);border-radius:10px;padding:1px 7px;font-size:10px;font-weight:700;white-space:nowrap">Programado</span>`;
-  return filas.map(f => {
+  // "Qué debemos": solo los que tienen deuda, ordenados por la deuda más grande primero.
+  let fs = filas;
+  if (vista === 'debemos') fs = filas.filter(f => (f.sal + f.enCaja) > 0).sort((a, b) => (b.sal + b.enCaja) - (a.sal + a.enCaja));
+  if (!fs.length) return `<tr class="no-click"><td colspan="8" style="text-align:center;padding:20px;color:var(--tx3)">${vista === 'debemos' ? `Nadie con deuda en T${t}` : `Sin artículos en T${t}`}</td></tr>`;
+  return fs.map(f => {
     const etapaEntries = Object.entries(f.etapas).sort((a, b) => (ETAPA_RANK[b[0]] ?? -2) - (ETAPA_RANK[a[0]] ?? -2));
     const etapasList = etapaEntries.map(([e]) => e);
     const total = f.stk + f.pro, queda = f.diff;
@@ -8370,9 +8394,28 @@ function ofrRowsHtml(filas, t) {
       : (f.prog ? progChip : '<span style="color:var(--tx3)">—</span>');
     const botaTiro = [f.bota, f.tiro].filter(Boolean).join(' · ');
     const q = [f.art, f.base, `${f.base}-${f.mod}`, f.bota, f.tiro, f.tela, ...etapasList, ...f.ocs.map(o => o.oc || '')].join(' ').toLowerCase();
-    return `<tr class="ofr-row" data-base="${f.base}" data-estado="${estadoKey}" data-etapas="${etapasList.join('|')}" data-prog="${f.prog ? 1 : ''}" data-q="${q}" style="cursor:pointer" title="Toca para ver la ficha completa del artículo (quién lo pidió, producción por OC, stock por talla)">
-      <td class="td-code">${f.base}-${f.mod}${botaTiro ? `<div class="td-dim" style="font-size:11px;font-weight:400">${botaTiro}</div>` : ''}</td>
-      <td><span class="badge ${tc.cls}">T${t}</span></td>
+    const comun = `data-base="${f.base}" data-estado="${estadoKey}" data-etapas="${etapasList.join('|')}" data-prog="${f.prog ? 1 : ''}" data-q="${q}"`;
+    const artTd = `<td class="td-code">${f.base}-${f.mod}${botaTiro ? `<div class="td-dim" style="font-size:11px;font-weight:400">${botaTiro}</div>` : ''}</td>
+      <td><span class="badge ${tc.cls}">T${t}</span></td>`;
+    if (vista === 'debemos') {
+      // La deuda (todo lo pendiente: saldo + lo que ya está en caja) y de dónde se va cubriendo,
+      // de lo más listo a lo que falta: caja → bodega → terminación → el resto ("Falta").
+      const deuda = f.sal + f.enCaja, caja = f.enCaja;
+      const bod = Math.min(f.stk, f.sal);
+      const term = Math.max(0, Math.min(f.etapas['Terminación'] || 0, f.sal - bod));
+      const falta = Math.max(0, f.sal - bod - term);
+      return `<tr class="ofr-row" ${comun} style="cursor:pointer" title="Toca para ver la ficha completa del artículo (quién lo pidió, producción por OC, stock por talla)">
+      ${artTd}
+      <td class="r td-num" style="font-weight:700;color:${deuda > 0 ? 'var(--wa)' : 'var(--tx3)'}">${deuda ? fmt(deuda) : '—'}</td>
+      <td class="r td-num" style="color:${caja ? 'var(--ac)' : 'var(--tx3)'}">${caja ? fmt(caja) : '—'}</td>
+      <td class="r td-num" style="color:${bod ? 'var(--ok)' : 'var(--tx3)'}">${bod ? fmt(bod) : '—'}</td>
+      <td class="r td-num" style="color:${term ? etapaClr('Terminación') : 'var(--tx3)'}">${term ? fmt(term) : '—'}</td>
+      <td class="r td-num" style="font-weight:700;color:${falta > 0 ? 'var(--er)' : 'var(--ok)'}">${falta ? fmt(falta) : '—'}</td>
+      <td style="white-space:normal">${donde}</td>
+    </tr>`;
+    }
+    return `<tr class="ofr-row" ${comun} style="cursor:pointer" title="Toca para ver la ficha completa del artículo (quién lo pidió, producción por OC, stock por talla)">
+      ${artTd}
       <td class="r td-num">${f.stk ? fmt(f.stk) : '—'}</td>
       <td class="r td-num" style="color:var(--ac)">${f.pro ? fmt(f.pro) : '—'}</td>
       <td class="r td-num" style="font-weight:700">${total ? fmt(total) : '—'}</td>
@@ -8402,6 +8445,11 @@ async function secOfrecer() {
       <div class="fgrp"><span class="flbl">Buscar</span><input id="ofrSearch" class="finput fsearch" placeholder="Modelo, bota, OC…" style="width:240px;max-width:100%"></div>
       <div class="fgrp"><span class="flbl">Temporada</span>
       <div class="segs" id="ofrTempSegs">${temps.map(t => `<button class="seg${t === defT ? ' on' : ''}" data-t="${t}">T${t}</button>`).join('')}</div></div>
+      <div class="fgrp"><span class="flbl">Vista</span>
+      <div class="segs" id="ofrVistaSegs">
+        <button class="seg${OFR_VISTA === 'ofrecer' ? ' on' : ''}" data-vista="ofrecer" title="Lo que te sobra para ofrecer: Total − Pedido">Para ofrecer</button>
+        <button class="seg${OFR_VISTA === 'debemos' ? ' on' : ''}" data-vista="debemos" title="Lo que se le debe a los clientes y, de esa deuda, cuánto ya está en caja, bodega o terminación">Qué debemos</button>
+      </div></div>
     </div>
     <div class="fbar-row">
       <div class="fgrp"><span class="flbl">Etapa</span>
@@ -8431,17 +8479,8 @@ async function secOfrecer() {
     </div>
     <div class="tbl-scroll">
       <table id="ofrTable">
-        <thead><tr>
-          <th>Artículo</th>
-          <th>Temp</th>
-          <th class="r" title="Stock libre en San Gerardo (sin las prendas ya en cajas)">Bodega</th>
-          <th class="r" title="Lo que viene en camino: cortado que aún no llega a bodega + lo que a esas órdenes les falta cortar">Producción</th>
-          <th class="r" title="Bodega + Producción: todo lo que tienes y lo que viene">Total</th>
-          <th class="r" title="Lo que los clientes ya pidieron y falta despachar (saldo pendiente)">Pedido</th>
-          <th class="r" data-xl-sem title="Total − Pedido: en positivo es lo que te queda para ofrecer; en negativo, lo que falta cortar">Queda p/ ofrecer</th>
-          <th title="En qué etapa viene la producción de ese artículo">Dónde está</th>
-        </tr></thead>
-        <tbody id="ofrBody">${ofrRowsHtml(filas, defT)}</tbody>
+        <thead><tr id="ofrHead">${ofrTheadHtml(OFR_VISTA)}</tr></thead>
+        <tbody id="ofrBody">${ofrRowsHtml(filas, defT, OFR_VISTA)}</tbody>
       </table>
       <div class="tbl-foot" id="ofrFoot">${filas.length} artículos · T${defT} · ordenados por lo que más sobra para ofrecer</div>
     </div>
@@ -17254,13 +17293,16 @@ function bindContent(secId) {
 
   // Para ofrecer — filtros de Trazabilidad + imprimir
   if (secId === 'ofrecer') {
-    const rebuildOfr = t => {
-      OFR_T = t;
+    const renderOfr = () => {
       const ftMap = buildFtMap(CACHE['full_table.json'] || []);
+      const filas = ofrFilas(OFR_T, ftMap, CACHE['pvc_ex.json']);
+      const head = document.getElementById('ofrHead');
+      if (head) head.innerHTML = ofrTheadHtml(OFR_VISTA);
       const b = document.getElementById('ofrBody');
-      if (b) b.innerHTML = ofrRowsHtml(ofrFilas(t, ftMap, CACHE['pvc_ex.json']), t);
+      if (b) b.innerHTML = ofrRowsHtml(filas, OFR_T, OFR_VISTA);
       applyOfr();
     };
+    const rebuildOfr = t => { OFR_T = t; renderOfr(); };
     function applyOfr() {
       const etapa  = document.querySelector('#ofrEtapaSegs .seg.on')?.dataset.etapa   || 'all';
       const estado = document.querySelector('#ofrEstadoSegs .seg.on')?.dataset.estado || 'all';
@@ -17277,7 +17319,7 @@ function bindContent(secId) {
         if (show) vis++;
       });
       const foot = document.getElementById('ofrFoot');
-      if (foot) foot.textContent = `${vis} artículos · T${OFR_T} · ordenados por lo que más sobra para ofrecer`;
+      if (foot) foot.textContent = `${vis} artículos · T${OFR_T} · ${OFR_VISTA === 'debemos' ? 'ordenados por la deuda más grande primero' : 'ordenados por lo que más sobra para ofrecer'}`;
     }
     document.querySelectorAll('#ofrTempSegs .seg').forEach(b => b.addEventListener('click', () => {
       document.querySelectorAll('#ofrTempSegs .seg').forEach(x => x.classList.remove('on')); b.classList.add('on'); rebuildOfr(b.dataset.t);
@@ -17285,12 +17327,18 @@ function bindContent(secId) {
     ['ofrEtapaSegs', 'ofrEstadoSegs'].forEach(grp => document.querySelectorAll(`#${grp} .seg`).forEach(b => b.addEventListener('click', () => {
       document.querySelectorAll(`#${grp} .seg`).forEach(x => x.classList.remove('on')); b.classList.add('on'); applyOfr();
     })));
+    document.querySelectorAll('#ofrVistaSegs .seg').forEach(b => b.addEventListener('click', () => {
+      document.querySelectorAll('#ofrVistaSegs .seg').forEach(x => x.classList.remove('on')); b.classList.add('on');
+      OFR_VISTA = b.dataset.vista; renderOfr();
+    }));
     let _ofrDeb = 0;
     document.getElementById('ofrSearch')?.addEventListener('input', () => { clearTimeout(_ofrDeb); _ofrDeb = setTimeout(applyOfr, 180); });
     document.getElementById('ofrPrint')?.addEventListener('click', () => printTable({
       table: document.getElementById('ofrTable'),
-      title: 'Para ofrecer',
-      subtitle: (document.getElementById('ofrFoot')?.textContent || '') + ' · Queda p/ ofrecer = Bodega + Producción − Pedido (positivo = para ofrecer; negativo = falta cortar)'
+      title: OFR_VISTA === 'debemos' ? 'Qué debemos' : 'Para ofrecer',
+      subtitle: (document.getElementById('ofrFoot')?.textContent || '') + (OFR_VISTA === 'debemos'
+        ? ' · Se debe = pedido pendiente (incluye lo que ya está en caja). De eso: En caja (listo p/ despachar) + En bodega (stock libre) + En terminación + Falta (lo que aún no está listo)'
+        : ' · Queda p/ ofrecer = Bodega + Producción − Pedido (positivo = para ofrecer; negativo = falta cortar)')
     }));
     // Tocar una fila abre la ficha completa del artículo en una ventana (delegación: sigue viva al cambiar de temporada)
     document.getElementById('ofrBody')?.addEventListener('click', e => {
