@@ -3172,7 +3172,15 @@ const SUC_VENTA = {
 const BOD_SG  = '04';   // San Gerardo: la bodega de la venta mayorista
 let VENTA_BOD = BOD_SG; // Reporte Venta arranca en San Gerardo: el resto es retail y ruido
 let VENTA_FILTRADO = [];   // los documentos que se estan viendo: es lo que abren las tarjetas
-const docsVenta = () => VENTA_BOD === 'all' ? DOCS : DOCS.filter(d => (d.bod || '') === VENTA_BOD);
+/* Reporte Venta sin notas de crédito por defecto (Manu, 22-12-2026: "no tomes en cuenta las notas de
+   crédito"): así la venta neta calza con la línea de FACTURAS del ERP, no con VTA. TOTAL. Las N/cre vienen
+   con neto y prendas negativos (devoluciones); el filtro de arriba las vuelve a incluir con un toque. */
+let VENTA_SIN_NC = true;
+const esNotaCredito = d => /cre/i.test(String(d.tipo || ''));
+const docsVenta = () => {
+  const base = VENTA_BOD === 'all' ? DOCS : DOCS.filter(d => (d.bod || '') === VENTA_BOD);
+  return VENTA_SIN_NC ? base.filter(d => !esNotaCredito(d)) : base;
+};
 
 function getHoyDocs() {
   const base = docsVenta();
@@ -3551,6 +3559,11 @@ function secReporteVenta() {
     </select></div>
     <div class="fgrp"><span class="flbl">Día</span>
     <input type="date" id="ventaFecha" class="finput" style="width:148px" value="${initDate||''}"></div>
+    <div class="fgrp"><span class="flbl">Notas de crédito</span>
+    <div class="segs" id="ventaNcSegs">
+      <button class="seg${VENTA_SIN_NC ? '' : ' on'}" data-vnc="inc" title="Cuenta las notas de crédito: la venta queda neta de devoluciones (como la línea VTA. TOTAL del ERP)">Incluir</button>
+      <button class="seg${VENTA_SIN_NC ? ' on' : ''}" data-vnc="exc" title="No cuenta las notas de crédito: solo facturas y boletas (como la línea FACTURAS del ERP)">Excluir</button>
+    </div></div>
   </div>
 
   <div class="erp-kpis db-kpis">
@@ -3582,7 +3595,7 @@ function secReporteVenta() {
           <td class="r td-num" id="ventaTotNe" style="border-top:2px solid var(--marino)">${fmtCLP(neto)}</td>
         </tr></tfoot>
       </table>
-      <div class="tbl-foot erp-pf" id="ventaFoot">${todayDocs.length} documentos · ${fmt(prendas)} prendas · ${fmtCLP(neto)} neto</div>
+      <div class="tbl-foot erp-pf" id="ventaFoot">${todayDocs.length} documentos · ${fmt(prendas)} prendas · ${fmtCLP(neto)} neto${VENTA_SIN_NC ? ' · sin notas de crédito' : ''}</div>
     </div>
   </div></div>`;
 }
@@ -17562,9 +17575,10 @@ function bindContent(secId) {
       document.getElementById('ventaBody').innerHTML = buildVentaTable(orden.slice(0, TOPE));
       const tp = document.getElementById('ventaTotPr'); if (tp) tp.textContent = fmt(prendas);
       const tn = document.getElementById('ventaTotNe'); if (tn) tn.textContent = fmtCLP(neto);
+      const nc = VENTA_SIN_NC ? ' · sin notas de crédito' : '';
       document.getElementById('ventaFoot').textContent = filtered.length > TOPE
-        ? `${filtered.length} documentos · ${fmt(prendas)} prendas · ${fmtCLP(neto)} neto — se listan los ${TOPE} más recientes; los totales son de todo el período`
-        : `${filtered.length} documentos · ${fmt(prendas)} prendas · ${fmtCLP(neto)} neto`;
+        ? `${filtered.length} documentos · ${fmt(prendas)} prendas · ${fmtCLP(neto)} neto${nc} — se listan los ${TOPE} más recientes; los totales son de todo el período`
+        : `${filtered.length} documentos · ${fmt(prendas)} prendas · ${fmtCLP(neto)} neto${nc}`;
     }
 
     // Cada tarjeta abre su detalle, siempre sobre lo que se esta viendo
@@ -17653,6 +17667,19 @@ function bindContent(secId) {
       const label = `Documentos de ${nombres[parseInt(mes.split('-')[1])]} ${mes.split('-')[0]}`;
       applyVentaFilter(filtered, label);
     });
+    // Incluir / Excluir notas de crédito: cambia docsVenta() y re-aplica el período activo
+    document.querySelectorAll('#ventaNcSegs .seg').forEach(btn => btn.addEventListener('click', () => {
+      document.querySelectorAll('#ventaNcSegs .seg').forEach(b => b.classList.remove('on'));
+      btn.classList.add('on');
+      VENTA_SIN_NC = btn.dataset.vnc === 'exc';
+      const seg = document.querySelector('#ventaSegs .seg.on');
+      const dia = document.getElementById('ventaFecha');
+      const mes = document.getElementById('ventaMes');
+      if (seg) seg.click();
+      else if (dia?.value) dia.dispatchEvent(new Event('change'));
+      else if (mes?.value) mes.dispatchEvent(new Event('change'));
+      else document.querySelector('#ventaSegs .seg[data-vp="hoy"]')?.click();
+    }));
     rvGrafico(VENTA_FILTRADO);   // al abrir: antes se dibujaba recién al tocar un período y abría en blanco
   }
 }
