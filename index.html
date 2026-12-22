@@ -3084,6 +3084,27 @@ const tblTotMvHtml = tots => tots.map((v, i) => (i < 4 || v > 0) ? `<div><span c
     <div class="kpi" data-tk="mal" role="button" tabindex="0" title="Ver cuáles" id="tk-mal"><span class="v" id="tk-mal-val" style="color:${nMal ? 'var(--er)' : 'var(--ok)'}">${fmt(nMal)}</span><span class="n">Correlativo mal ingresado</span><span class="s" id="tk-mal-sub">&nbsp;</span><span class="s" style="color:var(--ac)">Ver cuáles ›</span></div>
   </div>
   ${grafCard('trzGraf', '¿Dónde está la producción?', 'Las prendas detenidas en cada etapa, de lo que se ve. Toca una etapa para ver sus órdenes (y otra vez para ver todas).', 240)}
+  ${(() => {
+    const COLS = [['Corte','Corte','p_corte'],['Costura','Costura','p_taller'],['T.Externo','T. Externo','p_texterno'],['Limpiado','Limpiado','p_limpiado'],['Lavandería','Lavandería','p_lavanderia'],['Terminación','Terminación','p_terminacion']];
+    const cols = COLS.map(([key, lbl, pk]) => {
+      const en = rows.filter(r => r.etapa === key).toSorted((a, b) => ((atrDe(b) || {}).dias || 0) - ((atrDe(a) || {}).dias || 0));
+      const cards = en.slice(0, 6).map(r => {
+        const x = atrDe(r), d = desdeDe(r);
+        return `<div class="trz-oc" role="button" tabindex="0" data-oc="${(r.corte || '').trim()}" data-art="${(r.articulo || '').trim()}" title="Toca para ver los días en cada etapa y el corte por talla" style="border:1px solid var(--bd2);border-left:4px solid ${x ? 'var(--er)' : '#9DB3CB'};padding:6px 8px;background:var(--sf);cursor:pointer">
+          <span style="display:block;font-family:'IBM Plex Mono',monospace;font-weight:600;font-size:12px">OC ${String(r.corte || '').replace(/^0+/, '')}</span>
+          <span class="td-dim" style="display:block;font-size:12px">${r.articulo} · ${fmt(r[pk] || 0)} prendas</span>
+          ${x ? `<span style="display:block;font-size:12px;color:var(--er);font-weight:700">${x.dias} días en etapa</span>` : d ? `<span class="td-dim" style="display:block;font-size:12px">desde ${d}</span>` : ''}</div>`;
+      }).join('');
+      const mas = en.length > 6 ? `<button class="erp-fbtn" data-trz-eta="${key}" style="align-self:flex-start">+ ${en.length - 6} más ›</button>` : '';
+      return `<div style="flex:1 1 0;min-width:0;border-right:1px solid var(--bd);display:flex;flex-direction:column">
+        <div style="padding:7px 10px;background:var(--sf2);border-bottom:1px solid var(--bd2);display:flex;justify-content:space-between;gap:6px"><span style="font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.04em">${lbl}</span><span style="font-family:'IBM Plex Mono',monospace;font-size:12px">${en.length}</span></div>
+        <div style="padding:8px;display:flex;flex-direction:column;gap:6px;min-height:190px">${cards}${mas}</div></div>`;
+    }).join('');
+    return `<section class="erp-panel" id="trzBoard">
+      <div class="erp-ph"><h2>Órdenes por etapa</h2><span class="sub">Las OC detenidas en cada etapa, atrasadas primero</span></div>
+      <div style="overflow-x:auto"><div style="display:flex;min-width:900px">${cols}</div></div>
+      <div class="erp-pf">Borde rojo: la orden pasó el estándar de la etapa · Toca una orden para ver su trazabilidad.</div></section>`;
+  })()}
   ${nMal ? `<div class="corr-aviso" id="tblCorrAviso" role="button" tabindex="0" title="Ver solo esas órdenes"><b>${nMal} órdenes con el correlativo mal ingresado</b>: empiezan con un solo 0 (como 09614509) y el correcto empieza con 00 (como 00961564). Hay que corregirlas en el ERP. <b>Ver cuáles ›</b></div>` : ''}
   <div class="tbl-card">
     <div class="tbl-head xl-head">
@@ -3151,15 +3172,7 @@ const SUC_VENTA = {
 const BOD_SG  = '04';   // San Gerardo: la bodega de la venta mayorista
 let VENTA_BOD = BOD_SG; // Reporte Venta arranca en San Gerardo: el resto es retail y ruido
 let VENTA_FILTRADO = [];   // los documentos que se estan viendo: es lo que abren las tarjetas
-/* Reporte Venta sin notas de crédito por defecto (Manu, 22-12-2026: "no tomes en cuenta las notas de
-   crédito"): así la venta neta calza con la línea de FACTURAS del ERP, no con VTA. TOTAL. Las N/cre vienen
-   con neto y prendas negativos (devoluciones); el filtro de arriba las vuelve a incluir con un toque. */
-let VENTA_SIN_NC = true;
-const esNotaCredito = d => /cre/i.test(String(d.tipo || ''));
-const docsVenta = () => {
-  const base = VENTA_BOD === 'all' ? DOCS : DOCS.filter(d => (d.bod || '') === VENTA_BOD);
-  return VENTA_SIN_NC ? base.filter(d => !esNotaCredito(d)) : base;
-};
+const docsVenta = () => VENTA_BOD === 'all' ? DOCS : DOCS.filter(d => (d.bod || '') === VENTA_BOD);
 
 function getHoyDocs() {
   const base = docsVenta();
@@ -3538,11 +3551,6 @@ function secReporteVenta() {
     </select></div>
     <div class="fgrp"><span class="flbl">Día</span>
     <input type="date" id="ventaFecha" class="finput" style="width:148px" value="${initDate||''}"></div>
-    <div class="fgrp"><span class="flbl">Notas de crédito</span>
-    <div class="segs" id="ventaNcSegs">
-      <button class="seg${VENTA_SIN_NC ? '' : ' on'}" data-vnc="inc" title="Cuenta las notas de crédito: la venta queda neta de devoluciones (como la línea VTA. TOTAL del ERP)">Incluir</button>
-      <button class="seg${VENTA_SIN_NC ? ' on' : ''}" data-vnc="exc" title="No cuenta las notas de crédito: solo facturas y boletas (como la línea FACTURAS del ERP)">Excluir</button>
-    </div></div>
   </div>
 
   <div class="erp-kpis db-kpis">
@@ -3574,7 +3582,7 @@ function secReporteVenta() {
           <td class="r td-num" id="ventaTotNe" style="border-top:2px solid var(--marino)">${fmtCLP(neto)}</td>
         </tr></tfoot>
       </table>
-      <div class="tbl-foot erp-pf" id="ventaFoot">${todayDocs.length} documentos · ${fmt(prendas)} prendas · ${fmtCLP(neto)} neto${VENTA_SIN_NC ? ' · sin notas de crédito' : ''}</div>
+      <div class="tbl-foot erp-pf" id="ventaFoot">${todayDocs.length} documentos · ${fmt(prendas)} prendas · ${fmtCLP(neto)} neto</div>
     </div>
   </div></div>`;
 }
@@ -17554,10 +17562,9 @@ function bindContent(secId) {
       document.getElementById('ventaBody').innerHTML = buildVentaTable(orden.slice(0, TOPE));
       const tp = document.getElementById('ventaTotPr'); if (tp) tp.textContent = fmt(prendas);
       const tn = document.getElementById('ventaTotNe'); if (tn) tn.textContent = fmtCLP(neto);
-      const nc = VENTA_SIN_NC ? ' · sin notas de crédito' : '';
       document.getElementById('ventaFoot').textContent = filtered.length > TOPE
-        ? `${filtered.length} documentos · ${fmt(prendas)} prendas · ${fmtCLP(neto)} neto${nc} — se listan los ${TOPE} más recientes; los totales son de todo el período`
-        : `${filtered.length} documentos · ${fmt(prendas)} prendas · ${fmtCLP(neto)} neto${nc}`;
+        ? `${filtered.length} documentos · ${fmt(prendas)} prendas · ${fmtCLP(neto)} neto — se listan los ${TOPE} más recientes; los totales son de todo el período`
+        : `${filtered.length} documentos · ${fmt(prendas)} prendas · ${fmtCLP(neto)} neto`;
     }
 
     // Cada tarjeta abre su detalle, siempre sobre lo que se esta viendo
@@ -17646,19 +17653,6 @@ function bindContent(secId) {
       const label = `Documentos de ${nombres[parseInt(mes.split('-')[1])]} ${mes.split('-')[0]}`;
       applyVentaFilter(filtered, label);
     });
-    // Incluir / Excluir notas de crédito: cambia docsVenta() y re-aplica el período activo
-    document.querySelectorAll('#ventaNcSegs .seg').forEach(btn => btn.addEventListener('click', () => {
-      document.querySelectorAll('#ventaNcSegs .seg').forEach(b => b.classList.remove('on'));
-      btn.classList.add('on');
-      VENTA_SIN_NC = btn.dataset.vnc === 'exc';
-      const seg = document.querySelector('#ventaSegs .seg.on');
-      const dia = document.getElementById('ventaFecha');
-      const mes = document.getElementById('ventaMes');
-      if (seg) seg.click();
-      else if (dia?.value) dia.dispatchEvent(new Event('change'));
-      else if (mes?.value) mes.dispatchEvent(new Event('change'));
-      else document.querySelector('#ventaSegs .seg[data-vp="hoy"]')?.click();
-    }));
     rvGrafico(VENTA_FILTRADO);   // al abrir: antes se dibujaba recién al tocar un período y abría en blanco
   }
 }
