@@ -12761,22 +12761,34 @@ window.calceVer = id => { const d = document.getElementById('calDet-' + id); if 
    📦 en caja (armada), en bodega (hay stock libre para armársela YA), en terminación (viene saliendo) y lo
    que falta (más atrás en producción o sin cortar). Reusa debDatos() y el detalle por cliente (debDetalle,
    overlay vkOv), igual que "Qué le debemos", pero presentado para decidir qué caja armar primero. */
+let AC_TEMP = '';        // temporada elegida en "Para armar cajas" ('' = todas, desde la activa)
+let AC_SINMAGIC = true;  // esta vista arranca sin Magic World, la tienda propia (Manu, 28-12-2026)
 async function secArmarCajas() {
   const ICO = '<path d="M21 8V5a2 2 0 0 0-1-1.7l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 5v3"/><path d="M3 8l9 5 9-5"/>';
   const [peds, ft, sb] = await Promise.all([load('pedidos.json'), load('full_table.json'), load('saldos_bodega.json')]);
   await load('cajas.json');
   if (!peds.length) return makePH(ICO, 'Para armar cajas', 'Sin datos disponibles');
   STOCK_MAP = buildStockMap(sb);
-  DEB = debDatos(peds, ft, buildFtMap(ft), false);
-  // Por cliente: la deuda y cómo se va cubriendo, de lo más listo a lo que falta.
+  // Con o sin Magic World: se rearma todo, porque cambia lo que alcanza para los demás (igual que "Qué le debemos")
+  const pedsUso = AC_SINMAGIC ? peds.filter(p => !esMagic(p)) : peds;
+  DEB = debDatos(pedsUso, ft, buildFtMap(ft), AC_SINMAGIC);
+  // Temporadas con deuda, desde la activa en adelante (para el filtro T44/T45/…)
+  const tempsDisp = [...new Set(DEB.clientes.flatMap(c => Object.values(c.items).map(it => it.art.slice(2, 4))))]
+    .filter(t => +t >= +TEMP_ACTIVA).sort();
+  if (AC_TEMP && !tempsDisp.includes(AC_TEMP)) AC_TEMP = '';
+  const selT = AC_TEMP;                      // '' = todas (desde la activa)
+  const esT = art => !selT || art.slice(2, 4) === selT;
+  // Por cliente: la deuda y cómo se va cubriendo, de lo más listo a lo que falta (solo la temporada elegida).
   const rows = DEB.clientes.map((c, i) => {
-    let bodega = 0, termina = 0, otherProd = 0, cortarQ = 0;
+    let bodega = 0, termina = 0, otherProd = 0, cortarQ = 0, caja = 0, deuda = 0;
     for (const it of Object.values(c.items)) {
+      if (!esT(it.art)) continue;
+      caja += it.enCaja; deuda += it.sal;
       if (it.est === 'bodega') bodega += it.debe;
       else if (it.est === 'produccion') ((DEB.etapas[it.art] || {})['Terminación'] > 0) ? (termina += it.debe) : (otherProd += it.debe);
       else if (it.est === 'parcial' || it.est === 'cortar') cortarQ += it.debe;
     }
-    const caja = c.enCaja, deuda = c.debe + caja, falta = otherProd + cortarQ;
+    const falta = otherProd + cortarQ;
     return { c, i, deuda, caja, bodega, termina, falta };
   }).filter(r => r.deuda > 0)
     .sort((a, b) => b.bodega - a.bodega || b.caja - a.caja || b.deuda - a.deuda);
@@ -12785,16 +12797,28 @@ async function secArmarCajas() {
     : f === 'termina' ? rows.filter(r => r.termina > 0).length : rows.length;
   const segs = [['', 'Todos'], ['armar', 'Puedo armar ya'], ['caja', '📦 Caja lista'], ['termina', 'Espera terminación']]
     .map(([k, t]) => `<button class="seg${k ? '' : ' on'}" data-f="${k}">${t} <span class="db-n">${nF(k)}</span></button>`).join('');
+  // Cuántos clientes tienen deuda en cada temporada (para los números del filtro)
+  const cntT = t => DEB.clientes.reduce((n, c) => {
+    let s = 0; for (const it of Object.values(c.items)) if (!t || it.art.slice(2, 4) === t) s += it.sal;
+    return n + (s > 0 ? 1 : 0);
+  }, 0);
+  const tSegs = [['', 'Todas'], ...tempsDisp.map(t => [t, 'T' + t])]
+    .map(([k, t]) => `<button class="seg${k === selT ? ' on' : ''}" data-t="${k}">${t} <span class="db-n">${cntT(k)}</span></button>`).join('');
+  const mSegs = `<button class="seg${AC_SINMAGIC ? '' : ' on'}" data-mg="con" title="Cuenta a Magic World, la tienda propia">Con Magic</button>`
+    + `<button class="seg${AC_SINMAGIC ? ' on' : ''}" data-mg="sin" title="Sin Magic World: queda lo que se les debe a los demás clientes">Sin Magic</button>`;
+  const tLbl = selT ? `la T${selT}` : `la T${TEMP_ACTIVA} en adelante`;
   const dv = v => String(v ?? '').replace(/"/g, '&quot;');
   return `
   <div class="fbar"><div class="fbar-row">
     <div class="fgrp"><span class="flbl">Buscar</span>
       <input id="acSearch" class="finput fsearch" placeholder="Nombre del cliente…" autocomplete="off" style="width:300px;max-width:100%"></div>
+    <div class="fgrp"><span class="flbl">Temporada</span><div class="segs" id="acTemp">${tSegs}</div></div>
     <div class="fgrp"><span class="flbl">Ver</span><div class="segs" id="acSegs">${segs}</div></div>
+    <div class="fgrp"><span class="flbl">Magic</span><div class="segs" id="acMagicSegs">${mSegs}</div></div>
   </div></div>
   <div class="pl"><div class="tbl-card">
     <div class="tbl-head xl-head" style="gap:8px"><div class="xl-izq"><div class="card-ttl" style="margin:0">Para armar cajas — una fila por cliente</div>
-      <div class="card-sub" style="margin:2px 0 0">Lo que se le debe y de eso qué está listo: 📦 en caja (ya armada), en bodega (hay stock libre para armarle la caja ahora), en terminación (viene saliendo) y lo que falta. Ordenado por quién puede armar más ahora. Toca un cliente para verlo talla por talla. Desde la T${TEMP_ACTIVA}.</div></div>
+      <div class="card-sub" style="margin:2px 0 0">Lo que se le debe y de eso qué está listo: 📦 en caja (ya armada), en bodega (hay stock libre para armarle la caja ahora), en terminación (viene saliendo) y lo que falta. Ordenado por quién puede armar más ahora. Toca un cliente para verlo talla por talla. Desde ${tLbl}${AC_SINMAGIC ? ', sin Magic World' : ''}.</div></div>
       ${btnExcel()}
     </div>
     <div class="tbl-scroll"><table data-ord-col="4" data-ord-dir="-1" data-ord-num="1">
@@ -12826,7 +12850,7 @@ async function secArmarCajas() {
           <td>${estado}</td></tr>`;
       }).join('')}</tbody>
     </table>
-    <div class="tbl-foot" id="acFoot">${rows.length} clientes · desde la T${TEMP_ACTIVA}</div>
+    <div class="tbl-foot" id="acFoot">${rows.length} clientes · ${selT ? 'T' + selT : 'desde la T' + TEMP_ACTIVA}${AC_SINMAGIC ? ' · sin Magic' : ''}</div>
     <div id="acNada" style="display:none;padding:18px;color:var(--tx3)">Ningún cliente con esos filtros.</div>
     </div></div>`;
 }
@@ -16107,7 +16131,7 @@ function bindContent(secId) {
         tr.style.display = ok ? '' : 'none'; n += ok;
       });
       const nada = document.getElementById('acNada'); if (nada) nada.style.display = n ? 'none' : '';
-      const foot = document.getElementById('acFoot'); if (foot) foot.textContent = `${n} clientes · desde la T${TEMP_ACTIVA}`;
+      const foot = document.getElementById('acFoot'); if (foot) foot.textContent = `${n} clientes · ${AC_TEMP ? 'T' + AC_TEMP : 'desde la T' + TEMP_ACTIVA}${AC_SINMAGIC ? ' · sin Magic' : ''}`;
       return n;
     };
     inp?.addEventListener('input', filtrar);
@@ -16115,6 +16139,20 @@ function bindContent(secId) {
       filtro = b.dataset.f;
       document.querySelectorAll('#acSegs .seg').forEach(x => x.classList.toggle('on', x === b));
       filtrar();
+    }));
+    // Temporada: re-arma la sección (cambian los números por cliente)
+    document.querySelectorAll('#acTemp .seg').forEach(b => b.addEventListener('click', () => {
+      const t = b.dataset.t || '';
+      if (t === AC_TEMP) return;
+      AC_TEMP = t;
+      go('armar-cajas', 'Para armar cajas');
+    }));
+    // Con o sin Magic World: se rearma todo, porque cambia lo que alcanza para los demás
+    document.querySelectorAll('#acMagicSegs .seg').forEach(b => b.addEventListener('click', () => {
+      const sin = b.dataset.mg === 'sin';
+      if (sin === AC_SINMAGIC) return;
+      AC_SINMAGIC = sin;
+      go('armar-cajas', 'Para armar cajas');
     }));
     inp?.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.isComposing && e.keyCode !== 229 && filtrar() === 1) { const tr = filas.find(t => t.style.display !== 'none'); if (tr) abrirCli(DEB && DEB.clientes[+tr.dataset.deb]); } });
     filas.forEach(tr => tr.addEventListener('click', () => abrirCli(DEB && DEB.clientes[+tr.dataset.deb])));
