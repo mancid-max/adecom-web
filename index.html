@@ -725,6 +725,24 @@ tbody td{padding:9px 16px;white-space:nowrap;vertical-align:middle}
 /* ── FILTER BAR ──────────────────────────────────────────────── */
 .fbar{background:var(--sf);border:1px solid var(--bd);border-radius:var(--r);padding:13px 16px;display:flex;flex-direction:column;align-items:stretch;gap:12px}
 .fbar>.td-dim{align-self:flex-start}
+.py-nota{background:var(--ac10,#eaf1fb);border:1px solid var(--ac,#1d5fa8);border-left-width:4px;border-radius:var(--r);padding:9px 14px;margin-bottom:12px;font-size:13px;color:var(--tx)}
+.seg.seg-off{opacity:.45;cursor:not-allowed}
+.py-perdido{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px;margin:12px 0}
+.pyp-cell{background:var(--sf);border:1px solid var(--bd);border-left:4px solid var(--bd2);border-radius:var(--r);padding:10px 14px;display:flex;flex-direction:column;gap:2px}
+.pyp-cell.pyp-er{border-left-color:var(--er,#b42318)}
+.pyp-cell.pyp-ac{border-left-color:var(--ac,#1d5fa8)}
+.pyp-v{font-size:21px;font-weight:800;line-height:1.1}
+.pyp-n{font-size:12.5px;font-weight:600;color:var(--tx)}
+.pyp-s{font-size:11px;color:var(--tx3)}
+.ac-strip{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px;margin-bottom:12px}
+.ac-stripc{background:var(--sf);border:1px solid var(--bd);border-top:3px solid var(--ac,#1d5fa8);border-radius:var(--r);padding:9px 14px}
+.ac-stript{font-size:12px;font-weight:700;color:var(--ac,#1d5fa8)}
+.ac-stripn{font-size:22px;font-weight:800;line-height:1.1}
+.ac-strips{font-size:11px;color:var(--tx3)}
+.ac-sbedit{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:10px 16px;border-bottom:1px solid var(--bd)}
+.ac-chip{display:inline-flex;align-items:center;gap:4px;background:var(--sf2,#eef1f4);border:1px solid var(--bd2);border-radius:14px;padding:2px 6px 2px 10px;font-size:12.5px;font-weight:600}
+.ac-chip-x{border:0;background:none;cursor:pointer;color:var(--tx3);font-size:13px;line-height:1;padding:0 2px}
+.ac-chip-x:hover{color:var(--er,#b42318)}
 /* Hileras explicitas dentro de la barra: sin ellas los grupos se acomodan solos y quedan
    escalonados, con las etiquetas a distinta altura y huecos en medio. */
 .fbar-row{display:flex;flex-direction:column;align-items:stretch;gap:12px;width:100%}
@@ -8524,6 +8542,29 @@ async function secER() {
       anterior se muestra completo a proposito: sirve de referencia de lo que trajeron
       los meses que todavia no llegan. */
 let PROY = null;
+/* Filtros nuevos de Proyecciones (Manu, 29-12-2026). Todo local a esta pantalla: no toca
+   ningún otro cálculo. Al cambiar un filtro se vuelve a armar PROY desde los pedidos crudos. */
+let PROY_RAW = [];            // pedidos.json sin filtrar, para rearmar al cambiar filtros
+let PROY_ATR = new Map();     // vdKey -> días de atraso de la deuda vencida (cuenta corriente)
+let PROY_HAY_CT = false;      // si se pudo cargar la cuenta corriente para calcular morosos
+let PY_SIN_MAGIC = false;     // arranca con todos; Magic World es la tienda propia
+let PY_CLI = 'todos';         // todos | vigentes | sinmor
+let PY_MORDIAS = 90;          // umbral de días de atraso para "sin morosos" (configurable en pantalla)
+let PY_MODO = 'ano';          // ano | temp — comparar por año calendario o por temporada
+
+/* Los pedidos que entran a la proyección según los filtros activos. Vigentes = los que
+   han pedido en el año en curso; sin morosos = los que no tienen deuda vencida sobre el umbral. */
+function proyPeds() {
+  let ps = PROY_RAW;
+  if (PY_SIN_MAGIC) ps = ps.filter(p => !esMagic(p));
+  if (PY_CLI === 'sinmor') ps = ps.filter(p => (PROY_ATR.get(vdKey(p)) || 0) < PY_MORDIAS);
+  else if (PY_CLI === 'vigentes') {
+    const yAhora = String(new Date().getFullYear());
+    const vig = new Set(ps.filter(p => (p.fecha_iso || '').slice(0, 4) === yAhora).map(vdKey));
+    ps = ps.filter(p => vig.has(vdKey(p)));
+  }
+  return ps;
+}
 
 const PY_MESES = ['Ene','Feb','Mar','Abr','May','Jun','Jul','Ago','Sep','Oct','Nov','Dic'];
 
@@ -8618,6 +8659,7 @@ function proyCierre(base, ano) {
 }
 
 function proyRender(ano, crec) {
+  if (PY_MODO === 'temp') return proyRenderTemp(crec);
   const b = PROY, r = b.total[ano];
   if (!r) return '<div class="tbl-card" style="padding:24px;color:var(--tx2)">Sin pedidos en ese año</div>';
   const cie = proyCierre(b, ano);
@@ -8741,7 +8783,18 @@ function proyRender(ano, crec) {
               : `el ${Math.round(veces * 100)}% de lo que falta para la meta`;
 
   const colAnt = ant + (cie.estimado ? ' a la fecha' : '');
-  return `${kpis}
+  // ── A.4: lo que se pierde por los que se fueron y lo que aportan los nuevos ──
+  const seFueV = seFueron.reduce((s, c) => s + c.va, 0);
+  const cayoDrop = cayeron.reduce((s, c) => s - c.dif, 0);   // c.dif es negativo en los que caen
+  const nuevos = clientes.filter(c => c.estado === 'nuevo');
+  const nuevosV = nuevos.reduce((s, c) => s + c.v, 0);
+  const perdidoBox = prev ? `
+  <div class="py-perdido">
+    <div class="pyp-cell pyp-er"><span class="pyp-v">${pyM(perdido)}</span><span class="pyp-n">se perdió contra ${ant}${mismaFecha ? ' a la fecha' : ''}</span><span class="pyp-s">${seFueron.length} se fueron (${pyM(seFueV)})${cayeron.length ? ` · ${cayeron.length} cayeron (${pyM(cayoDrop)})` : ''}</span></div>
+    <div class="pyp-cell"><span class="pyp-v">${pyM(nuevosV)}</span><span class="pyp-n">aportan los nuevos de ${ano}</span><span class="pyp-s">${nuevos.length} ${nuevos.length === 1 ? 'cliente nuevo' : 'clientes nuevos'}${perdido > 0 ? ` · cubren el ${Math.round(Math.min(1, nuevosV / perdido) * 100)}% de lo perdido` : ''}</span></div>
+    <div class="pyp-cell pyp-ac"><span class="pyp-v">${pyM(Math.max(0, perdido - nuevosV))}</span><span class="pyp-n">falta reemplazar con clientes nuevos</span><span class="pyp-s">para no caer bajo ${ant}; para la meta de ${sig} hay que sumar ${pyM(falta)} en total</span></div>
+  </div>` : '';
+  return `${kpis}${perdidoBox}
   <div style="display:flex;flex-wrap:wrap;gap:12px;align-items:flex-start">
   <div style="flex:1 1 380px;min-width:0">${grafCard('pyGraf', '¿Cuándo se vende?', `Lo pedido cada mes de ${ano} (en azul)${hayAnt ? ` contra ${ant} completo (en gris)` : ''}. Toca un mes para ver la tabla.`, 260)}</div>
   <div class="tbl-card" id="pyMesCard" style="flex:1 1 380px;min-width:0">
@@ -8808,6 +8861,208 @@ function proyRender(ano, crec) {
       <div class="tbl-foot" id="pyCliFoot">${clientes.length} clientes</div>
       ${cie.estimado ? `<div class="tbl-foot" style="border-top:0;padding-top:0">Las columnas de ${ano} y ${ant} van hasta ${cie.corte.split('-').reverse().join('/')}; la meta es de año completo</div>` : ''}
     </div>
+  </div>
+  </div>`;
+}
+
+/* ── Proyecciones por TEMPORADA (Manu, 29-12-2026) ──────────────────────────
+   "Misma ventana del año": la colección activa contra las que se lanzaron en el
+   mismo mes de los años anteriores, cada una cortada a los mismos días desde su
+   lanzamiento que lleva la activa hoy. El valor es por lista (unidades × precio),
+   que es lo único comparable entre colecciones; el p.valor del pedido mezcla
+   temporadas y no sirve para partir por colección. NO toca el modo por año. */
+let PROY_TEMP = null;   // último armado, para el gráfico
+
+function proyPorTemp(peds) {
+  const porT = {};   // temp -> { recs:[{fecha,valor,unidades,rut,nombre,ciudad,vend}] }
+  for (const p of peds) {
+    const f = p.fecha_iso || '';
+    if (!f) continue;
+    const byT = {};
+    for (const l of (p.lineas || [])) {
+      const s = l.sol || 0;
+      if (s <= 0) continue;
+      const t = ((l.art || '').slice(2, 4)) || l.temp || '';
+      if (!/^\d\d$/.test(t)) continue;
+      const o = byT[t] || (byT[t] = { valor: 0, unidades: 0 });
+      o.valor += s * (l.pr || 0);
+      o.unidades += s;
+    }
+    for (const t in byT) {
+      (porT[t] || (porT[t] = { recs: [] })).recs.push({
+        fecha: f, valor: byT[t].valor, unidades: byT[t].unidades,
+        rut: p.rut || '', nombre: p.nombre || p.rut || '', ciudad: p.ciudad || '', vend: p.vendedor || '' });
+    }
+  }
+  return porT;
+}
+// Lanzamiento = la fecha en que esa temporada llega al 2% de sus unidades (evita pedidos sueltos muy anticipados)
+function proyLanzoT(recs) {
+  const s = recs.slice().sort((a, b) => a.fecha < b.fecha ? -1 : 1);
+  const tot = s.reduce((a, r) => a + r.unidades, 0) || 1;
+  let acc = 0;
+  for (const r of s) { acc += r.unidades; if (acc >= tot * 0.02) return r.fecha; }
+  return s.length ? s[0].fecha : '';
+}
+const pyDias = (a, b) => (a && b) ? Math.round((Date.parse(b + 'T12:00:00') - Date.parse(a + 'T12:00:00')) / 864e5) : 0;
+// Agrega los recs de una temporada, opcionalmente solo los de los primeros `dias` desde su lanzamiento
+function proyAggT(recs, lanzo, dias) {
+  const r = { valor: 0, unidades: 0, pedidos: 0, cli: {} };
+  for (const x of recs) {
+    if (dias != null && lanzo && pyDias(lanzo, x.fecha) > dias) continue;
+    if (dias != null && lanzo && pyDias(lanzo, x.fecha) < 0) continue;
+    r.valor += x.valor; r.unidades += x.unidades; r.pedidos++;
+    if (x.rut) { const c = r.cli[x.rut] || (r.cli[x.rut] = { v: 0, u: 0, nombre: x.nombre, ciudad: x.ciudad, vend: x.vend }); c.v += x.valor; c.u += x.unidades; }
+  }
+  return r;
+}
+
+function proyRenderTemp(crec) {
+  const peds = proyPeds();
+  const porT = proyPorTemp(peds);
+  const temps = Object.keys(porT).filter(t => porT[t].recs.reduce((a, r) => a + r.unidades, 0) >= 200).sort((a, b) => +b - +a);
+  if (temps.length < 1) return '<div class="tbl-card" style="padding:24px;color:var(--tx2)">Sin temporadas con pedidos suficientes para comparar con estos filtros</div>';
+
+  const lanzo = {}; temps.forEach(t => lanzo[t] = proyLanzoT(porT[t].recs));
+  // La temporada activa: la que marca TEMP_ACTIVA si está, si no la más nueva con datos
+  const activa = temps.includes(TEMP_ACTIVA) ? TEMP_ACTIVA : temps[0];
+  const lanzoA = lanzo[activa];
+  const diasInto = Math.max(1, pyDias(lanzoA, today()));
+  const mesLanzo = l => l ? `${['','ene','feb','mar','abr','may','jun','jul','ago','sep','oct','nov','dic'][+l.slice(5, 7)]} ${l.slice(0, 4)}` : '—';
+  // Meses de distancia entre lanzamientos
+  const mesesEntre = (a, b) => a && b ? (+a.slice(0, 4) - +b.slice(0, 4)) * 12 + (+a.slice(5, 7) - +b.slice(5, 7)) : 0;
+  // Equivalentes: la temporada lanzada ~12 y ~24 meses antes que la activa
+  const equiv = [];
+  for (const k of [1, 2]) {
+    let best = null, bd = 7;   // tolerancia de ±6 meses alrededor de los 12k
+    for (const t of temps) {
+      if (t === activa || equiv.includes(t)) continue;
+      const d = Math.abs(mesesEntre(lanzoA, lanzo[t]) - 12 * k);
+      if (mesesEntre(lanzoA, lanzo[t]) > 0 && d < bd) { bd = d; best = t; }
+    }
+    if (best) equiv.push(best);
+  }
+
+  const esc = s => String(s == null ? '' : s).replace(/"/g, '&quot;');
+  const pct = (a, x) => !x ? null : (a / x - 1) * 100;
+  const sg = v => v == null ? '—' : (v > 0 ? '+' : '') + v.toFixed(0) + '%';
+  const cls = v => v == null ? 'd-nu' : v >= 0 ? 'd-up' : 'd-dn';
+  const chip = v => `<span class="kpi-delta ${cls(v)}" style="margin:0;padding:1px 6px;font-size:10px">${sg(v)}</span>`;
+
+  // Ventana (a los mismos días) y total (colección completa) de cada temporada
+  const win = {}, full = {};
+  [activa, ...equiv].forEach(t => { win[t] = proyAggT(porT[t].recs, lanzo[t], diasInto); full[t] = proyAggT(porT[t].recs, lanzo[t], null); });
+  PROY_TEMP = { activa, equiv, win, lanzo, diasInto };
+
+  const wA = win[activa];
+  // Cierre estimado de la activa: cuánto creció cada equivalente desde esta misma ventana hasta el final
+  const cuotas = equiv.map(t => full[t].valor ? win[t].valor / full[t].valor : null).filter(c => c && c > 0.05);
+  const cuota = cuotas.length ? cuotas.reduce((s, c) => s + c, 0) / cuotas.length : 1;
+  const cierre = cuota ? wA.valor / cuota : wA.valor;
+  const sigT = String(+activa + 1);
+  const meta = cierre * (1 + crec / 100);
+  const falta = meta - cierre;
+
+  // ── Tarjetas ──
+  const cardEquiv = equiv.map((t, i) => `
+    <div class="kpi">
+      <span class="v">${win[t].valor ? pyM(win[t].valor) : '<span class="td-dim" style="font-size:14px">sin datos</span>'}</span>
+      <span class="n">T${t} · equivalente de ${lanzoA ? +lanzoA.slice(0, 4) - 1 - i : '—'}</span>
+      <span class="s" title="A los mismos ${fmt(diasInto)} días desde que se lanzó (${mesLanzo(lanzo[t])})">${fmt(win[t].unidades)} unidades · ${win[t].valor ? sg(pct(wA.valor, win[t].valor)) + ' la activa' : '—'}</span>
+    </div>`).join('');
+  const kpis = `
+  <div class="erp-kpis db-kpis">
+    <div class="kpi" style="border-left:3px solid var(--ac)">
+      <span class="v">${pyM(wA.valor)}</span>
+      <span class="n">T${activa} a la fecha</span>
+      <span class="s" title="Desde que se lanzó (${mesLanzo(lanzoA)}) lleva ${fmt(diasInto)} días de venta">${fmt(wA.unidades)} unidades · ${fmt(Object.keys(wA.cli).length)} clientes</span>
+    </div>
+    ${cardEquiv}
+    <div class="kpi">
+      <span class="v">${pyM(cierre)}</span>
+      <span class="n">Cierre estimado T${activa}</span>
+      <span class="s" title="La activa va al ${(cuota * 100).toFixed(0)}% de lo que llegó a ser a esta altura cada equivalente">${cuotas.length ? 'al ritmo de las equivalentes' : 'sin equivalente para estimar'}</span>
+    </div>
+    <div class="kpi">
+      <span class="v">${pyM(meta)}</span>
+      <span class="n">Meta T${sigT}</span>
+      <span class="s">${crec ? '+' + crec + '% sobre el cierre · faltan ' + pyM(falta) : 'igualar el cierre'}</span>
+    </div>
+  </div>`;
+
+  // ── Tabla por temporada ──
+  const filasT = [activa, ...equiv].map(t => {
+    const w = win[t], v = pct(w.valor, wA.valor);
+    return `<tr${t === activa ? ' style="font-weight:700;background:var(--sf2)"' : ''}>
+      <td>T${t}${t === activa ? ' <span class="erp-etq ok">activa</span>' : ''}</td>
+      <td class="td-dim" style="white-space:nowrap">${mesLanzo(lanzo[t])}</td>
+      <td class="r td-num">${w.valor ? pyM(w.valor) : '<span class="td-dim">sin datos</span>'}</td>
+      <td class="r td-num">${fmt(w.unidades)}</td>
+      <td class="r td-num">${fmt(Object.keys(w.cli).length)}</td>
+      <td class="r">${t === activa ? '—' : (w.valor ? chip(v) : '—')}</td>
+    </tr>`;
+  }).join('');
+
+  // ── A quién venderle: la activa contra su equivalente más cercano (año anterior) ──
+  const eq1 = equiv[0] || null;
+  const aMap = win[activa].cli, eMap = eq1 ? win[eq1].cli : {};
+  const totA = Object.values(aMap).reduce((s, c) => s + c.v, 0) || 1;
+  const EST = { 'crece': ['ok', 'Crece'], 'cae': ['wa', 'Cae'], 'se fue': ['er', 'Se fue'], 'nuevo': ['ok', 'Nuevo'] };
+  const ruts = [...new Set([...Object.keys(aMap), ...Object.keys(eMap)])];
+  const clientes = ruts.map(rut => {
+    const a = aMap[rut], e = eMap[rut];
+    const v = a ? a.v : 0, va = e ? e.v : 0;
+    const estado = !va && v ? 'nuevo' : va && !v ? 'se fue' : v >= va ? 'crece' : 'cae';
+    return { rut, nombre: (a || e).nombre, ciudad: (a || e).ciudad, vend: (a || e).vend, v, va, u: a ? a.u : 0, estado, dif: v - va, objetivo: Math.round(meta * (v / totA)) };
+  }).sort((x, y) => y.v - x.v || y.va - x.va);
+  const seFue = clientes.filter(c => c.estado === 'se fue'), cae = clientes.filter(c => c.estado === 'cae'), nuevos = clientes.filter(c => c.estado === 'nuevo');
+  const perdido = seFue.reduce((s, c) => s + c.va, 0) + cae.reduce((s, c) => s - c.dif, 0);
+  const nuevosV = nuevos.reduce((s, c) => s + c.v, 0);
+  const filasCli = clientes.map((c, i) => `<tr data-i="${i}" data-est="${c.estado}" data-nom="${esc(String(c.nombre).toLowerCase())}"
+      data-nombre="${esc(c.nombre)}" data-ciudad="${esc(c.ciudad)}" data-vend="${esc(c.vend)}"
+      data-v="${Math.round(c.v)}" data-va="${Math.round(c.va)}" data-u="${c.u}" data-obj="${c.objetivo}" data-dif="${Math.round(c.dif)}">
+      <td style="max-width:250px;overflow:hidden;text-overflow:ellipsis" title="${esc(c.ciudad)}${c.ciudad && c.vend ? ' · ' : ''}${esc(c.vend)}">${escT(c.nombre)}</td>
+      <td class="r td-num td-dim">${c.va ? pyM(c.va) : '—'}</td>
+      <td class="r td-num">${c.v ? pyM(c.v) : '—'}</td>
+      <td class="r">${chip(c.va ? pct(c.v, c.va) : null)}</td>
+      <td class="r"><span class="erp-etq ${EST[c.estado][0]}">${EST[c.estado][1]}</span></td>
+      <td class="r td-num" style="font-weight:700">${c.objetivo ? pyM(c.objetivo) : '—'}</td>
+    </tr>`).join('');
+
+  const perdidoBox = eq1 ? `
+  <div class="py-perdido">
+    <div class="pyp-cell pyp-er"><span class="pyp-v">${pyM(perdido)}</span><span class="pyp-n">se perdió contra la T${eq1}</span><span class="pyp-s">${seFue.length} se fueron${cae.length ? ` · ${cae.length} cayeron` : ''}</span></div>
+    <div class="pyp-cell"><span class="pyp-v">${pyM(nuevosV)}</span><span class="pyp-n">aportan los nuevos de la T${activa}</span><span class="pyp-s">${nuevos.length} ${nuevos.length === 1 ? 'cliente nuevo' : 'clientes nuevos'}${perdido > 0 ? ` · cubren el ${Math.round(Math.min(1, nuevosV / perdido) * 100)}% de lo perdido` : ''}</span></div>
+    <div class="pyp-cell pyp-ac"><span class="pyp-v">${pyM(Math.max(0, perdido - nuevosV))}</span><span class="pyp-n">falta reemplazar con nuevos</span><span class="pyp-s">para igualar la T${eq1} a esta altura</span></div>
+  </div>` : '';
+
+  return `${kpis}${perdidoBox}
+  <div class="py-nota" style="background:var(--sf2);border-color:var(--bd2);color:var(--tx2)">Cada colección se corta a los <b>mismos ${fmt(diasInto)} días</b> desde su lanzamiento, para comparar peras con peras. El valor es por lista (unidades × precio); sirve para comparar, no es la facturación.</div>
+  <div style="display:flex;flex-wrap:wrap;gap:12px;align-items:flex-start">
+  <div class="tbl-card" style="flex:1 1 340px;min-width:0">
+    <div class="tbl-head"><div class="card-ttl" style="margin:0">Temporadas equivalentes</div></div>
+    <div class="tbl-scroll"><table>
+      <thead><tr><th>Colección</th><th>Lanzó</th><th class="r">Pedido a los ${fmt(diasInto)} días</th><th class="r">Unidades</th><th class="r">Clientes</th><th class="r">vs T${activa}</th></tr></thead>
+      <tbody>${filasT}</tbody>
+    </table><div class="tbl-foot">Comparadas con la misma ventana del año de ${lanzoA ? lanzoA.slice(0, 4) : ''}, ${equiv.map(t => mesLanzo(lanzo[t])).join(' y ') || 'sin equivalentes'}</div></div>
+  </div>
+  <div class="tbl-card" id="pyCliCard" style="flex:1 1 420px;min-width:0">
+    <div class="tbl-head xl-head" style="gap:8px">
+      <div class="xl-izq"><div class="card-ttl" style="margin:0">A quién venderle</div>
+        <div class="card-sub" style="margin:2px 0 0">${eq1 ? `La T${activa} contra la T${eq1} a la misma altura: ${seFue.length} no volvieron, ${cae.length} bajaron` : 'Sin temporada equivalente para comparar'}</div></div>
+      <div class="xl-der"><div class="segs" id="pyEstSegs">
+        <button class="seg on" data-e="all">Todos</button>
+        <button class="seg" data-e="cae">Cayeron</button>
+        <button class="seg" data-e="se fue">Se fueron</button>
+        <button class="seg" data-e="crece">Crecen</button>
+        <button class="seg" data-e="nuevo">Nuevos</button>
+      </div>
+      <input id="pyCliSearch" class="finput fsearch" placeholder="Cliente…" style="width:150px"></div>
+    </div>
+    <div class="tbl-scroll"><table>
+      <thead><tr><th>Cliente</th><th class="r">T${eq1 || '—'}</th><th class="r">T${activa}</th><th class="r">Var.</th><th class="r">Estado</th><th class="r">Meta T${sigT}</th></tr></thead>
+      <tbody id="pyCliBody">${filasCli}</tbody>
+    </table><div class="tbl-foot" id="pyCliFoot">${clientes.length} clientes</div></div>
   </div>
   </div>`;
 }
@@ -10813,20 +11068,54 @@ async function secCampana() {
 }
 
 async function secProy() {
-  const peds = await load('pedidos.json');
   const ICO = '<path d="M3 3v18h18"/><path d="M7 14l4-4 3 3 5-6"/>';
+  // La cuenta corriente (ctacte/docs) solo hace falta para el filtro "sin morosos"; si no está, ese filtro se desactiva
+  const [peds, docsV, ctx] = await Promise.all([load('pedidos.json'), load('docs_venta.json'), load('ctacte.json')]);
   if (!peds.length) return makePH(ICO, 'Proyecciones', 'Sin datos disponibles');
 
-  PROY = proyBase(peds, PEDS_ART);
+  PROY_RAW = peds;
+  PROY_ATR = new Map();
+  const ctCli = ctx && !Array.isArray(ctx) && ctx.clientes ? ctx.clientes : null;
+  PROY_HAY_CT = !!ctCli || !!(docsV && docsV.length);
+  if (PROY_HAY_CT) {
+    try {
+      for (const c of ddClientes(peds, docsV || [], ctCli)) {
+        if (c.venc > 0 && c.v && c.v.atraso > 0) PROY_ATR.set(c.k, c.v.atraso);
+      }
+    } catch (e) { PROY_HAY_CT = false; }
+  }
+  if (!PROY_HAY_CT && PY_CLI === 'sinmor') PY_CLI = 'todos';   // sin datos de deuda no se puede filtrar morosos
+
+  PROY = proyBase(proyPeds(), PEDS_ART);
   const anios = PROY.anios.filter(a => PROY.total[a].pedidos >= 20);   // años con datos de verdad
   if (!anios.length) return makePH(ICO, 'Proyecciones', 'No hay años con pedidos suficientes para proyectar');
   const ini = anios[anios.length - 1];
 
+  const segCli = [['todos', 'Todos', 'Todos los clientes con pedidos'],
+                  ['vigentes', 'Vigentes', 'Solo los que han pedido este año'],
+                  ['sinmor', 'Sin morosos', `Saca a los que deben vencido ${PY_MORDIAS}+ días`]]
+    .map(([v, t, ti]) => `<button class="seg${PY_CLI === v ? ' on' : ''}${v === 'sinmor' && !PROY_HAY_CT ? ' seg-off' : ''}" data-cli="${v}" title="${ti}"${v === 'sinmor' && !PROY_HAY_CT ? ' disabled' : ''}>${t}</button>`).join('');
+
   return `
+  <div class="py-nota">📋 La base son los <b>pedidos tomados</b>, no la facturación. Lo facturado solo existe del año en curso; los pedidos son los que guardan historia para proyectar.</div>
   <div class="fbar">
-    <div class="fgrp"><span class="flbl">Año base</span>
+    <div class="fgrp"><span class="flbl">Comparar por</span>
+    <div class="segs" id="pyModoSegs">
+      <button class="seg${PY_MODO === 'ano' ? ' on' : ''}" data-modo="ano" title="Año calendario contra el año anterior">Año</button>
+      <button class="seg${PY_MODO === 'temp' ? ' on' : ''}" data-modo="temp" title="La colección activa contra las de la misma ventana del año en 2024 y 2025">Temporada</button>
+    </div></div>
+    <div class="fgrp" id="pyAnoGrp"${PY_MODO === 'temp' ? ' style="display:none"' : ''}><span class="flbl">Año base</span>
     <div class="segs" id="pyAnoSegs">
       ${anios.map(a => `<button class="seg${a === ini ? ' on' : ''}" data-a="${a}">${a}</button>`).join('')}
+    </div></div>
+    <div class="fgrp"><span class="flbl">Clientes</span>
+    <div class="segs" id="pyCliFilt">${segCli}</div></div>
+    <div class="fgrp" id="pyMorGrp"${PY_CLI === 'sinmor' ? '' : ' style="display:none"'}><span class="flbl" title="Días de atraso desde los que un cliente se considera moroso">Moroso a los</span>
+      <input id="pyMorDias" class="finput" type="number" min="1" step="1" value="${PY_MORDIAS}" style="width:70px"> <span class="td-dim" style="font-size:11px">días</span></div>
+    <div class="fgrp"><span class="flbl">Magic</span>
+    <div class="segs" id="pyMagicSegs">
+      <button class="seg${PY_SIN_MAGIC ? '' : ' on'}" data-mg="con" title="Cuenta los pedidos de Magic World, la tienda propia">Con Magic</button>
+      <button class="seg${PY_SIN_MAGIC ? ' on' : ''}" data-mg="sin" title="Sin los pedidos de Magic World: queda lo que piden los demás clientes">Sin Magic</button>
     </div></div>
     <div class="fgrp"><span class="flbl">Meta</span>
     <div class="segs" id="pyCrecSegs">
@@ -10835,7 +11124,6 @@ async function secProy() {
       <button class="seg" data-g="20">+20%</button>
       <button class="seg" data-g="30">+30%</button>
     </div></div>
-    <span class="td-dim" style="font-size:11px;margin-left:auto;max-width:320px">Sobre los pedidos tomados, que es lo que guarda historia. Lo facturado solo existe del año en curso.</span>
   </div>
   <div id="pyBody">${proyRender(ini, 10)}</div>`;
 }
@@ -10866,7 +11154,9 @@ function bindProy() {
       if (ok) { n++; v += +r.dataset.v || 0; obj += +r.dataset.obj || 0; }
     });
     const f = document.getElementById('pyCliFoot');
-    if (f) f.textContent = `${n} clientes · ${fmtM(v)} en ${ano()} · meta ${fmtM(obj)} para ${sig()}`;
+    if (f) f.textContent = PY_MODO === 'temp'
+      ? `${n} clientes · ${fmtM(v)} en la T${(PROY_TEMP && PROY_TEMP.activa) || ''} · meta ${fmtM(obj)}`
+      : `${n} clientes · ${fmtM(v)} en ${ano()} · meta ${fmtM(obj)} para ${sig()}`;
   }
 
   document.querySelectorAll('#pyEstSegs .seg').forEach(b => b.addEventListener('click', () => {
@@ -12763,6 +13053,14 @@ window.calceVer = id => { const d = document.getElementById('calDet-' + id); if 
    overlay vkOv), igual que "Qué le debemos", pero presentado para decidir qué caja armar primero. */
 let AC_TEMP = '';        // temporada elegida en "Para armar cajas" ('' = todas, desde la activa)
 let AC_SINMAGIC = true;  // esta vista arranca sin Magic World, la tienda propia (Manu, 28-12-2026)
+/* Clientes en stand-by: se sacan de lo despachable y van a su propia lista, con su subtotal aparte.
+   Arranca con Multicentro (Manu, 29-12-2026). Editable; se guarda en el navegador. */
+let AC_STANDBY = (() => { try { return JSON.parse(localStorage.getItem('adecom_ac_standby') || '["MULTICENTRO"]'); } catch (e) { return ['MULTICENTRO']; } })();
+const acStandbyGuardar = () => { try { localStorage.setItem('adecom_ac_standby', JSON.stringify(AC_STANDBY)); } catch (e) {} };
+const esStandby = nombre => { const n = String(nombre || '').toUpperCase(); return AC_STANDBY.some(s => s && n.includes(String(s).toUpperCase())); };
+// "Saldos por revisar": pedidos viejos con pocas prendas pendientes (para confirmar o cerrar a mano en ADECOM)
+let AC_REV_DIAS = 180;   // antigüedad mínima (días)
+let AC_REV_MAX  = 12;    // prendas pendientes máximas
 async function secArmarCajas() {
   const ICO = '<path d="M21 8V5a2 2 0 0 0-1-1.7l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 5v3"/><path d="M3 8l9 5 9-5"/>';
   const [peds, ft, sb] = await Promise.all([load('pedidos.json'), load('full_table.json'), load('saldos_bodega.json')]);
@@ -12779,7 +13077,7 @@ async function secArmarCajas() {
   const selT = AC_TEMP;                      // '' = todas (desde la activa)
   const esT = art => !selT || art.slice(2, 4) === selT;
   // Por cliente: la deuda y cómo se va cubriendo, de lo más listo a lo que falta (solo la temporada elegida).
-  const rows = DEB.clientes.map((c, i) => {
+  const allRows = DEB.clientes.map((c, i) => {
     let bodega = 0, termina = 0, otherProd = 0, cortarQ = 0, caja = 0, deuda = 0;
     for (const it of Object.values(c.items)) {
       if (!esT(it.art)) continue;
@@ -12789,25 +13087,65 @@ async function secArmarCajas() {
       else if (it.est === 'parcial' || it.est === 'cortar') cortarQ += it.debe;
     }
     const falta = otherProd + cortarQ;
-    return { c, i, deuda, caja, bodega, termina, falta };
+    return { c, i, deuda, caja, bodega, termina, falta, sb: esStandby(c.nombre) };
   }).filter(r => r.deuda > 0)
     .sort((a, b) => b.bodega - a.bodega || b.caja - a.caja || b.deuda - a.deuda);
+  // Stand-by aparte: no entra en lo despachable ni en sus totales
+  const rows = allRows.filter(r => !r.sb);
+  const rowsSB = allRows.filter(r => r.sb);
   const nF = f => f === 'armar' ? rows.filter(r => r.bodega > 0).length
     : f === 'caja' ? rows.filter(r => r.caja > 0).length
     : f === 'termina' ? rows.filter(r => r.termina > 0).length : rows.length;
   const segs = [['', 'Todos'], ['armar', 'Puedo armar ya'], ['caja', '📦 Caja lista'], ['termina', 'Espera terminación']]
     .map(([k, t]) => `<button class="seg${k ? '' : ' on'}" data-f="${k}">${t} <span class="db-n">${nF(k)}</span></button>`).join('');
-  // Cuántos clientes tienen deuda en cada temporada (para los números del filtro)
+  // Cuántos clientes tienen deuda en cada temporada (para los números del filtro) — sin los de stand-by
   const cntT = t => DEB.clientes.reduce((n, c) => {
+    if (esStandby(c.nombre)) return n;
     let s = 0; for (const it of Object.values(c.items)) if (!t || it.art.slice(2, 4) === t) s += it.sal;
     return n + (s > 0 ? 1 : 0);
   }, 0);
-  const tSegs = [['', 'Todas'], ...tempsDisp.map(t => [t, 'T' + t])]
+  // Totales por temporada (para la vista Consolidado), sin stand-by
+  const totT = t => {
+    let deu = 0, caja = 0, bod = 0, cli = 0;
+    for (const c of DEB.clientes) {
+      if (esStandby(c.nombre)) continue;
+      let s = 0;
+      for (const it of Object.values(c.items)) {
+        if (it.art.slice(2, 4) !== t) continue;
+        s += it.sal; caja += it.enCaja;
+        if (it.est === 'bodega') bod += it.debe;
+      }
+      deu += s; if (s > 0) cli++;
+    }
+    return { deu, caja, bod, cli };
+  };
+  const tSegs = [['', 'Consolidado'], ...tempsDisp.map(t => [t, 'T' + t])]
     .map(([k, t]) => `<button class="seg${k === selT ? ' on' : ''}" data-t="${k}">${t} <span class="db-n">${cntT(k)}</span></button>`).join('');
+  // Franja de totales separados por temporada, solo en Consolidado
+  const stripT = selT ? '' : `<div class="ac-strip">${tempsDisp.map(t => { const x = totT(t); return `<div class="ac-stripc"><div class="ac-stript">T${t}</div><div class="ac-stripn">${fmt(x.deu)}</div><div class="ac-strips">se debe · ${fmt(x.cli)} clientes · 📦 ${fmt(x.caja)} · bodega ${fmt(x.bod)}</div></div>`; }).join('')}</div>`;
   const mSegs = `<button class="seg${AC_SINMAGIC ? '' : ' on'}" data-mg="con" title="Cuenta a Magic World, la tienda propia">Con Magic</button>`
     + `<button class="seg${AC_SINMAGIC ? ' on' : ''}" data-mg="sin" title="Sin Magic World: queda lo que se les debe a los demás clientes">Sin Magic</button>`;
   const tLbl = selT ? `la T${selT}` : `la T${TEMP_ACTIVA} en adelante`;
   const dv = v => String(v ?? '').replace(/"/g, '&quot;');
+  // ── Stand-by: clientes fuera de lo despachable (Manu, 29-12-2026) ──
+  const sbChips = AC_STANDBY.map((s, i) => `<span class="ac-chip">${escT(s)}<button type="button" class="ac-chip-x" data-sbx="${i}" title="Quitar de stand-by">✕</button></span>`).join('');
+  const sbCard = `<div class="tbl-card" id="acSBCard">
+    <div class="tbl-head"><div class="card-ttl" style="margin:0">En stand-by — fuera de lo despachable</div>
+      <div class="card-sub" style="margin:2px 0 0">Estos clientes no cuentan en los totales de arriba ni en lo despachable. Arranca con Multicentro; puedes agregar o quitar.</div></div>
+    <div class="ac-sbedit"><span class="flbl">Stand-by:</span>${sbChips || '<span class="td-dim">ninguno</span>'}<input id="acSBadd" class="finput" placeholder="agregar cliente (nombre)…" autocomplete="off" style="width:220px"></div>
+    ${rowsSB.length ? `<div class="tbl-scroll"><table><thead><tr><th>Cliente</th><th class="r">Se le debe</th><th class="r">📦 Caja</th><th class="r">En bodega</th><th class="r">Falta</th></tr></thead>
+      <tbody id="acSBBody">${rowsSB.map(r => { const c = r.c; return `<tr data-deb="${r.i}" style="cursor:pointer" title="Toca para ver talla por talla"><td class="pl-wrap"><span style="font-weight:600">${escT(c.nombre)}</span><span class="pl-sub">${c.pedidos.size} pedido${c.pedidos.size === 1 ? '' : 's'}</span></td><td class="r td-num" style="font-weight:700">${fmt(r.deuda)}</td><td class="r td-num">${r.caja ? fmt(r.caja) : '—'}</td><td class="r td-num">${r.bodega ? fmt(r.bodega) : '—'}</td><td class="r td-num">${r.falta ? fmt(r.falta) : '—'}</td></tr>`; }).join('')}</tbody></table>
+      <div class="tbl-foot">${rowsSB.length} cliente${rowsSB.length === 1 ? '' : 's'} en stand-by · se les debe ${fmt(rowsSB.reduce((a, r) => a + r.deuda, 0))} (no cuenta arriba)</div></div>` : `<div style="padding:14px 16px;color:var(--tx3)">Ningún cliente en stand-by tiene deuda en ${tLbl}.</div>`}
+  </div>`;
+  // ── Saldos por revisar: pedidos viejos con pocas prendas pendientes ──
+  const revis = pedsUso.filter(p => (p.saldo || 0) > 0 && (p.saldo || 0) <= AC_REV_MAX && (p.dias || 0) >= AC_REV_DIAS).sort((a, b) => (b.dias || 0) - (a.dias || 0));
+  const revCard = `<div class="tbl-card">
+    <div class="tbl-head"><div class="card-ttl" style="margin:0">Saldos por revisar</div>
+      <div class="card-sub" style="margin:2px 0 0">Pedidos de más de ${AC_REV_DIAS} días con ${AC_REV_MAX} prendas o menos pendientes: conviene confirmarlos o cerrarlos en ADECOM a mano. <b>Nada se cierra solo.</b></div></div>
+    ${revis.length ? `<div class="tbl-scroll"><table data-ord-col="3" data-ord-dir="-1" data-ord-num="1"><thead><tr><th data-ord="t">Cliente</th><th data-ord="t">Pedido</th><th data-ord="t">Fecha</th><th class="r" data-ord="n">Días</th><th class="r" data-ord="n">Pendiente</th></tr></thead>
+      <tbody>${revis.map(p => `<tr><td class="pl-wrap">${escT(p.nombre || '—')}</td><td data-v="${dv(p.pedido)}">${escT(String(p.pedido || '—'))}</td><td data-v="${dv(p.fecha_iso || '')}">${p.fecha_iso ? p.fecha_iso.split('-').reverse().join('-') : '—'}</td><td class="r td-num" data-v="${p.dias || 0}">${fmt(p.dias || 0)}</td><td class="r td-num" data-v="${p.saldo || 0}" style="font-weight:700">${fmt(p.saldo || 0)}</td></tr>`).join('')}</tbody></table>
+      <div class="tbl-foot">${revis.length} pedido${revis.length === 1 ? '' : 's'} · ${fmt(revis.reduce((a, p) => a + (p.saldo || 0), 0))} prendas en total${AC_SINMAGIC ? ' · sin Magic' : ''}</div></div>` : `<div style="padding:14px 16px;color:var(--tx3)">No hay pedidos de más de ${AC_REV_DIAS} días con ${AC_REV_MAX} prendas o menos pendientes.</div>`}
+  </div>`;
   return `
   <div class="fbar"><div class="fbar-row">
     <div class="fgrp"><span class="flbl">Buscar</span>
@@ -12816,6 +13154,7 @@ async function secArmarCajas() {
     <div class="fgrp"><span class="flbl">Ver</span><div class="segs" id="acSegs">${segs}</div></div>
     <div class="fgrp"><span class="flbl">Magic</span><div class="segs" id="acMagicSegs">${mSegs}</div></div>
   </div></div>
+  ${stripT}
   <div class="pl"><div class="tbl-card">
     <div class="tbl-head xl-head" style="gap:8px"><div class="xl-izq"><div class="card-ttl" style="margin:0">Para armar cajas — una fila por cliente</div>
       <div class="card-sub" style="margin:2px 0 0">Lo que se le debe y de eso qué está listo: 📦 en caja (ya armada), en bodega (hay stock libre para armarle la caja ahora), en terminación (viene saliendo) y lo que falta. Ordenado por quién puede armar más ahora. Toca un cliente para verlo talla por talla. Desde ${tLbl}${AC_SINMAGIC ? ', sin Magic World' : ''}.</div></div>
@@ -12850,9 +13189,12 @@ async function secArmarCajas() {
           <td>${estado}</td></tr>`;
       }).join('')}</tbody>
     </table>
-    <div class="tbl-foot" id="acFoot">${rows.length} clientes · ${selT ? 'T' + selT : 'desde la T' + TEMP_ACTIVA}${AC_SINMAGIC ? ' · sin Magic' : ''}</div>
+    <div class="tbl-foot" id="acFoot">${rows.length} clientes · ${selT ? 'T' + selT : 'desde la T' + TEMP_ACTIVA}${AC_SINMAGIC ? ' · sin Magic' : ''}${rowsSB.length ? ` · ${rowsSB.length} en stand-by aparte` : ''}</div>
     <div id="acNada" style="display:none;padding:18px;color:var(--tx3)">Ningún cliente con esos filtros.</div>
-    </div></div>`;
+    </div></div>
+  ${sbCard}
+  ${revCard}
+  </div>`;
 }
 
 const SECS = {
@@ -16156,6 +16498,17 @@ function bindContent(secId) {
     }));
     inp?.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.isComposing && e.keyCode !== 229 && filtrar() === 1) { const tr = filas.find(t => t.style.display !== 'none'); if (tr) abrirCli(DEB && DEB.clientes[+tr.dataset.deb]); } });
     filas.forEach(tr => tr.addEventListener('click', () => abrirCli(DEB && DEB.clientes[+tr.dataset.deb])));
+    // Stand-by: abrir ficha, quitar un chip, agregar un cliente
+    document.querySelectorAll('#acSBBody tr[data-deb]').forEach(tr => tr.addEventListener('click', () => abrirCli(DEB && DEB.clientes[+tr.dataset.deb])));
+    document.querySelectorAll('#acSBCard [data-sbx]').forEach(b => b.addEventListener('click', () => {
+      AC_STANDBY.splice(+b.dataset.sbx, 1); acStandbyGuardar(); go('armar-cajas', 'Para armar cajas');
+    }));
+    const sbAdd = document.getElementById('acSBadd');
+    sbAdd?.addEventListener('keydown', e => {
+      if (e.key !== 'Enter' || e.isComposing || e.keyCode === 229) return;
+      const v = sbAdd.value.trim().toUpperCase();
+      if (v && !AC_STANDBY.map(s => String(s).toUpperCase()).includes(v)) { AC_STANDBY.push(v); acStandbyGuardar(); go('armar-cajas', 'Para armar cajas'); }
+    });
     for (const [ov, x] of [['vkOv', 'vkOvClose'], ['debOv', 'debOvClose']]) {
       document.getElementById(x)?.addEventListener('click', () => document.getElementById(ov).classList.remove('open'));
       document.getElementById(ov)?.addEventListener('click', e => { if (e.target === e.currentTarget) e.currentTarget.classList.remove('open'); });
@@ -16936,7 +17289,7 @@ function bindContent(secId) {
     pdGrafico(PED_FILTRADO);   // al abrir: antes se dibujaba recién al tocar un período y abría en blanco
   }
 
-  // Proyecciones — al cambiar el año o la meta se rehace todo el cuerpo
+  // Proyecciones — el año y la meta solo repintan el cuerpo; los filtros rehacen toda la pantalla
   if (secId === 'proyecciones') {
     const repintar = () => {
       const a = document.querySelector('#pyAnoSegs .seg.on')?.dataset.a;
@@ -16950,6 +17303,12 @@ function bindContent(secId) {
       document.querySelectorAll(`#${id} .seg`).forEach(x => x.classList.remove('on'));
       b.classList.add('on'); repintar();
     })));
+    // Filtros que cambian qué pedidos entran: rearman PROY y rehacen la barra
+    document.querySelectorAll('#pyModoSegs .seg').forEach(b => b.addEventListener('click', () => { PY_MODO = b.dataset.modo; go('proyecciones', 'Proyecciones'); }));
+    document.querySelectorAll('#pyMagicSegs .seg').forEach(b => b.addEventListener('click', () => { PY_SIN_MAGIC = b.dataset.mg === 'sin'; go('proyecciones', 'Proyecciones'); }));
+    document.querySelectorAll('#pyCliFilt .seg').forEach(b => b.addEventListener('click', () => { if (b.disabled) return; PY_CLI = b.dataset.cli; go('proyecciones', 'Proyecciones'); }));
+    const mor = document.getElementById('pyMorDias');
+    if (mor) mor.addEventListener('change', () => { const n = Math.max(1, Math.round(+mor.value || PY_MORDIAS)); PY_MORDIAS = n; if (PY_CLI === 'sinmor') go('proyecciones', 'Proyecciones'); });
     bindProy();
   }
 
